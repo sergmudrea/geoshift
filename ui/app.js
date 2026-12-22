@@ -282,7 +282,8 @@ function showWindows(w) {
     : "Геолокация выключена на всём компьютере, поэтому остальные переключатели не действуют.";
   const box = (el, target, on) => {
     el.checked = !!on;
-    el.disabled = w.managed || on === null || (w.device === false && target !== "device");
+    el.indeterminate = on === null; // Windows ещё не спрашивала
+    el.disabled = w.managed || (w.device === false && target !== "device");
     el.onchange = async () => {
       $("error").textContent = "";
       try { showWindows(await api("/api/access", { target, allow: el.checked })); } catch (e) { fail(e); el.checked = !el.checked; }

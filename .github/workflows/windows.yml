@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cargo build --release --locked
       - run: cargo test --locked -- --include-ignored --nocapture --test-threads=1
       - name: Проверка в настоящем Chrome
@@ -52,7 +52,3 @@ jobs:
           $s = Post '/api/start' @{ place = @{ lat = 52.5; lon = 13.4; lang = 'de' } }
           if ($s.main.profile.timezone -ne 'Europe/Berlin') { throw 'место не применилось' }
           Stop-Process $p
-      - uses: actions/upload-artifact@v4
-        with:
-          name: geoshift
-          path: target/release/geoshift.exe

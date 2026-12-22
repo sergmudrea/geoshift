@@ -69,14 +69,19 @@ pub fn write(target: &str, allow: bool) -> Result<()> {
     if managed() {
         bail!("доступ к расположению задан администратором, изменить его здесь нельзя");
     }
-    let root = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey_with_flags(STORE, KEY_READ | KEY_WRITE)
-        .context("в этой Windows нет раздела разрешений на расположение")?;
+    // На свежем профиле раздела ещё нет: Windows создаёт его при первом выборе, мы тоже.
+    let (root, _) = RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey_with_flags(STORE, KEY_READ | KEY_WRITE)
+        .context("Windows не дала изменить правило")?;
     let value = if allow { "Allow" } else { "Deny" };
     if target == "user" {
         return root.set_value("Value", &value).context("Windows не дала изменить правило");
     }
-    let name = if target == "desktop" { DESKTOP } else { target };
+    if target == "desktop" {
+        let k = root.create_subkey_with_flags(DESKTOP, KEY_WRITE);
+        return k.and_then(|(k, _)| k.set_value("Value", &value)).context("Windows не дала изменить правило");
+    }
+    let name = target;
     // Меняем только существующие записи: имя приходит из панели.
     if !root.enum_keys().flatten().any(|k| k == name) {
         bail!("программа не найдена");
@@ -137,11 +142,13 @@ mod tests {
     fn desktop_switch_round_trip() {
         let before = read();
         println!("{before:#}");
-        let Some(was) = before["desktop"].as_bool() else { return };
-        write("desktop", !was).unwrap();
-        assert_eq!(read()["desktop"], !was);
-        write("desktop", was).unwrap();
-        assert_eq!(read()["desktop"], was);
+        for target in ["user", "desktop"] {
+            let was = before[target].as_bool().unwrap_or(true);
+            write(target, !was).unwrap();
+            assert_eq!(read()[target], !was);
+            write(target, was).unwrap();
+            assert_eq!(read()[target], was);
+        }
         assert!(write(r"..\webcam", true).is_err());
     }
 }
