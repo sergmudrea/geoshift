@@ -1,3 +1,4 @@
+//! Virtual GPS receiver: NMEA 0183 sentences and GPX export.
 //! Виртуальный GPS-приёмник: строки NMEA 0183 и экспорт GPX.
 
 use crate::track::Fix;
@@ -9,6 +10,7 @@ fn sentence(body: String) -> String {
 }
 
 fn dm(v: f64, width: usize, pos: char, neg: char) -> String {
+    // Count in ten-thousandths of a minute so rounding never gives 60.0000.
     // Считаем в десятитысячных минуты, чтобы округление не дало 60.0000.
     let units = (v.abs() * 600_000.0).round() as u64;
     let (deg, min) = (units / 600_000, units % 600_000);

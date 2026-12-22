@@ -1,7 +1,9 @@
+//! Receiver model: smooth drift instead of a frozen point, and movement along the street.
 //! Модель приёмника: плавный дрейф вместо «застывшей» точки и движение вдоль улицы.
 
 use crate::geo::{along, length, shift, Point, Resolved};
 
+/// Small generator (splitmix64): the same seed gives the same run.
 /// Небольшой генератор (splitmix64): один и тот же seed даёт один и тот же прогон.
 #[derive(Clone)]
 pub struct Rng(u64);
@@ -44,6 +46,7 @@ pub struct Track {
 }
 
 impl Track {
+    /// `accuracy` 0 turns noise off: the point stays exactly in place.
     /// `accuracy` 0 отключает шум: точка стоит ровно на месте.
     pub fn new(r: &Resolved, speed_kmh: f64, accuracy: f64, seed: u64) -> Self {
         let total = length(&r.line);
@@ -64,7 +67,7 @@ impl Track {
     pub fn next(&mut self, dt: f64) -> Fix {
         let (mut point, mut heading) = (self.base, None);
         if self.speed_ms > 0.0 {
-            // На концах улицы разворачиваемся.
+            // Turn back at the ends of the street. / На концах улицы разворачиваемся.
             self.pos += self.dir * self.speed_ms * dt;
             if self.pos > self.total || self.pos < 0.0 {
                 let period = 2.0 * self.total;
@@ -78,6 +81,7 @@ impl Track {
         }
         let mut accuracy = self.accuracy;
         if self.accuracy > 0.0 {
+            // Correlated noise (Ornstein-Uhlenbeck), time constant 30 s. Accuracy is the 95% radius, hence the division by 2.45.
             // Коррелированный шум (процесс Орнштейна — Уленбека), постоянная времени 30 с.
             // accuracy трактуется как радиус 95%, отсюда деление на 2.45.
             let sigma = self.accuracy / 2.45;

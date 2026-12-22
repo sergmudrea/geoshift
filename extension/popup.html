@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <meta charset="utf-8">
 <style>
   :root { color-scheme: light dark; }
@@ -11,9 +11,9 @@
   #error:empty { display: none; }
   a { color: light-dark(#0f5c4d, #7fd6bf); }
 </style>
-<p id="place">Загрузка…</p>
-<label><input type="checkbox" id="on"> Подмена в этой вкладке</label>
+<p id="place">…</p>
+<label><input type="checkbox" id="on"> <span id="onText">Override in this tab</span></label>
 <p id="error" role="alert"></p>
-<a href="http://127.0.0.1:47800/" target="_blank">Открыть панель</a>
+<a id="panel" href="http://127.0.0.1:47800/" target="_blank">Open the panel</a>
 <script src="popup.js"></script>
 </html>

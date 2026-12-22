@@ -1,9 +1,10 @@
+//! Control panel: a local web server and the state read by the browser extension.
 //! Панель управления: локальный веб-сервер и состояние, которое читает расширение браузера.
 
 use crate::{
     browser, check, data_dir,
     geo::{Geocoder, Place, Point},
-    nmea,
+    lang, mozilla, nmea,
     profile::Profile,
     track::{Fix, Rng, Track},
     STOP,
@@ -28,6 +29,7 @@ use std::{
 use time::OffsetDateTime;
 use tiny_http::{Header, Method, Request, Response, Server};
 
+/// The port is also in the extension's manifest.json, so it is fixed.
 /// Порт записан и в manifest.json расширения, поэтому он постоянный.
 pub const PORT: u16 = 47800;
 
@@ -70,6 +72,12 @@ struct Save {
 }
 
 #[derive(Deserialize)]
+struct Mozilla {
+    on: Option<bool>,
+    place: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct Id {
     id: String,
 }
@@ -78,18 +86,18 @@ struct Id {
 use crate::access;
 #[cfg(not(windows))]
 mod access {
-    const NO: &str = "работает только в Windows";
     pub fn read() -> serde_json::Value {
         serde_json::json!({"supported": false})
     }
     pub fn write(_: &str, _: bool) -> anyhow::Result<()> {
-        anyhow::bail!(NO)
+        anyhow::bail!("{}", s!("works only on Windows", "работает только в Windows"))
     }
     pub fn write_device(_: bool) -> anyhow::Result<()> {
-        anyhow::bail!(NO)
+        anyhow::bail!("{}", s!("works only on Windows", "работает только в Windows"))
     }
 }
 
+/// One live place: the point drifts or moves along the street.
 /// Одно «живое» место: точка дрейфует или идёт по улице.
 struct Live {
     rev: u64,
@@ -104,10 +112,10 @@ struct Live {
 impl Live {
     fn new(geocoder: &str, s: &Start) -> Result<Live> {
         if !(0.0..=1000.0).contains(&s.speed) || !(0.0..=10_000.0).contains(&s.accuracy) {
-            bail!("скорость должна быть 0–1000 км/ч, точность 0–10000 м");
+            bail!("{}", t!("speed must be 0-1000 km/h, accuracy 0-10000 m", "скорость должна быть 0–1000 км/ч, точность 0–10000 м"));
         }
         let now = OffsetDateTime::now_utc().unix_timestamp_nanos() as u64;
-        // В поле ввода удобнее короткое число.
+        // A short number is easier to type. / В поле ввода удобнее короткое число.
         let seed = s.seed.unwrap_or(now / 1000 % 1_000_000);
         let coder = Geocoder { base: geocoder.into(), cache: Some(data_dir().join("cache")) };
         let r = coder.resolve(&s.place, Rng::new(seed).unit())?;
@@ -117,6 +125,7 @@ impl Live {
         Ok(Live { rev: now / 1_000_000, seed, profile, line: r.line, track, fix, at: Instant::now() })
     }
 
+    /// There may be several readers, but the point has one clock.
     /// Читателей может быть несколько, а время для точки одно.
     fn fix(&mut self) -> Fix {
         let dt = self.at.elapsed().as_secs_f64();
@@ -142,6 +151,7 @@ struct Saved {
     request: Start,
 }
 
+/// GPS feed for one program: its own place and its own COM or TCP port.
 /// GPS-поток для одной программы: своё место, свой COM- или TCP-порт.
 #[derive(Clone, Deserialize, Serialize)]
 struct FeedConfig {
@@ -160,6 +170,8 @@ struct Feed {
 struct Config {
     places: Vec<Saved>,
     feeds: Vec<FeedConfig>,
+    lang: Option<String>,
+    firefox: Option<String>,
 }
 
 #[derive(Default)]
@@ -169,6 +181,9 @@ struct Inner {
     live: HashMap<String, Live>,
     saved: Vec<Saved>,
     feeds: Vec<Feed>,
+    lang: Option<String>,
+    /// Place for Firefox, None means the current one. / Место для Firefox, None — текущее.
+    firefox: Option<String>,
 }
 
 impl Inner {
@@ -184,9 +199,11 @@ impl Inner {
         let c = Config {
             places: self.saved.clone(),
             feeds: self.feeds.iter().map(|f| f.config.clone()).collect(),
+            lang: self.lang.clone(),
+            firefox: self.firefox.clone(),
         };
         fs::create_dir_all(data_dir())?;
-        fs::write(data_dir().join("config.json"), serde_json::to_string_pretty(&c)?).context("не сохранились настройки")
+        fs::write(data_dir().join("config.json"), serde_json::to_string_pretty(&c)?).context(s!("could not save settings", "не сохранились настройки"))
     }
 }
 
@@ -200,19 +217,28 @@ impl App {
         let app = Arc::new(App { geocoder: geocoder.into(), inner: Mutex::new(Inner::default()) });
         let text = fs::read_to_string(data_dir().join("config.json")).unwrap_or_default();
         let c: Config = serde_json::from_str(&text).unwrap_or_default();
-        app.inner.lock().unwrap().saved = c.places.clone();
+        if let Some(l) = &c.lang {
+            lang::set(l);
+        }
+        {
+            let mut i = app.inner.lock().unwrap();
+            i.saved = c.places.clone();
+            i.lang = c.lang;
+            i.firefox = c.firefox;
+        }
         for f in c.feeds {
             if let Err(e) = app.add_feed(f) {
-                eprintln!("GPS-поток не восстановлен: {e:#}");
+                eprintln!("{}", t!("GPS feed not restored: {e:#}", "GPS-поток не восстановлен: {e:#}"));
             }
         }
+        // Addresses are usually cached but may need the network: the panel does not wait.
         // Адреса обычно уже в кеше, но сеть может понадобиться: панель этого не ждёт.
         let a = app.clone();
         thread::spawn(move || {
             for p in c.places {
                 match Live::new(&a.geocoder, &p.request) {
                     Ok(l) => drop(a.inner.lock().unwrap().live.insert(p.id, l)),
-                    Err(e) => eprintln!("Место «{}» не загружено: {e:#}", p.name),
+                    Err(e) => eprintln!("{}", t!("Place \"{}\" not loaded: {e:#}", "Место «{}» не загружено: {e:#}", p.name)),
                 }
             }
         });
@@ -238,7 +264,7 @@ impl App {
             .iter()
             .map(|f| json!({"place": f.config.place, "target": f.config.target, "status": *f.status.lock().unwrap()}))
             .collect();
-        json!({"app": "geoshift", "on": i.on, "main": main, "places": places, "feeds": feeds})
+        json!({"app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
     }
 
     fn start(&self, s: Start) -> Result<()> {
@@ -252,10 +278,11 @@ impl App {
     fn save_place(&self, s: Save) -> Result<()> {
         let name: String = s.name.trim().chars().take(60).collect();
         if name.is_empty() {
-            bail!("дайте месту название");
+            bail!("{}", t!("give the place a name", "дайте месту название"));
         }
         let live = Live::new(&self.geocoder, &s.request)?;
         let mut i = self.inner.lock().unwrap();
+        // Same name, same place: site rules and feeds keep pointing to it.
         // То же название — то же место: правила сайтов и потоки продолжают на него ссылаться.
         let id = match i.saved.iter_mut().find(|p| p.name == name) {
             Some(p) => {
@@ -289,10 +316,10 @@ impl App {
         config.target = config.target.trim().to_string();
         let mut i = self.inner.lock().unwrap();
         if config.place != "main" && !i.saved.iter().any(|p| p.id == config.place) {
-            bail!("такого места нет");
+            bail!("{}", t!("no such place", "такого места нет"));
         }
         if i.feeds.iter().any(|f| f.config.target.eq_ignore_ascii_case(&config.target)) {
-            bail!("{} уже занят другим потоком", config.target);
+            bail!("{}", t!("{} is used by another feed", "{} уже занят другим потоком", config.target));
         }
         let out = Output::open(&config.target)?;
         let (stop, status) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(String::new())));
@@ -319,27 +346,29 @@ enum Output {
 }
 
 impl Output {
+    /// A number is a TCP port on this computer, anything else is a COM port.
     /// Число — TCP-порт на этом компьютере, иначе имя COM-порта.
     fn open(target: &str) -> Result<Output> {
         if let Ok(port) = target.parse::<u16>() {
-            let l = TcpListener::bind(("127.0.0.1", port)).with_context(|| format!("порт {port} занят"))?;
+            let l = TcpListener::bind(("127.0.0.1", port)).with_context(|| t!("port {port} is in use", "порт {port} занят"))?;
             l.set_nonblocking(true)?;
             return Ok(Output::Tcp(l, vec![]));
         }
         let known = serialport::available_ports().unwrap_or_default();
         if !known.iter().any(|p| p.port_name.eq_ignore_ascii_case(target)) {
-            bail!("нет COM-порта «{target}»; укажите COM-порт или число, например 10110");
+            bail!("{}", t!("no COM port \"{target}\"; enter a COM port or a number such as 10110", "нет COM-порта «{target}»; укажите COM-порт или число, например 10110"));
         }
         let s = serialport::new(target, 9600).timeout(Duration::from_secs(2)).open();
-        Ok(Output::Serial(s.with_context(|| format!("{target} не открылся"))?))
+        Ok(Output::Serial(s.with_context(|| t!("could not open {target}", "{target} не открылся"))?))
     }
 
     fn send(&mut self, text: &str) -> String {
         match self {
+            // A timeout means nobody reads the other end of the port pair.
             // Тайм-аут значит, что на другом конце пары портов никто не читает.
             Output::Serial(s) => match s.write_all(text.as_bytes()) {
-                Ok(()) => "передаётся".into(),
-                Err(_) => "порт никто не читает".into(),
+                Ok(()) => s!("sending", "передаётся").into(),
+                Err(_) => s!("nobody reads the port", "порт никто не читает").into(),
             },
             Output::Tcp(l, clients) => {
                 while let Ok((s, _)) = l.accept() {
@@ -348,7 +377,7 @@ impl Output {
                     clients.push(s);
                 }
                 clients.retain_mut(|s| s.write_all(text.as_bytes()).is_ok());
-                if clients.is_empty() { "ждёт программу".into() } else { "передаётся".into() }
+                if clients.is_empty() { s!("waiting for a program", "ждёт программу").into() } else { s!("sending", "передаётся").into() }
             }
         }
     }
@@ -357,21 +386,39 @@ impl Output {
 fn feed(app: &App, place: &str, mut out: Output, stop: &AtomicBool, status: &Mutex<String>) {
     while !stop.load(Ordering::Relaxed) && !STOP.load(Ordering::Relaxed) {
         let fix = app.inner.lock().unwrap().place(place).map(Live::fix);
+        // When off, the feed is silent like an unpowered receiver.
         // Выключено — поток молчит, как приёмник без питания.
         let text = fix.map(|f| nmea::sentences(&f, OffsetDateTime::now_utc()));
-        let now = text.map_or("выключено".into(), |t| out.send(&t));
+        let now = text.map_or(s!("off", "выключено").into(), |t| out.send(&t));
         *status.lock().unwrap() = now;
         thread::sleep(Duration::from_secs(1));
     }
 }
 
+/// The folder is permanent: Chrome remembers the path of an unpacked extension.
 /// Папка постоянная: Chrome запоминает путь к распакованному расширению.
 fn write_extension(dir: &Path) -> Result<()> {
     fs::create_dir_all(dir)?;
     for (name, body) in EXTENSION {
-        fs::write(dir.join(name), body).with_context(|| format!("не записать {}", dir.join(name).display()))?;
+        fs::write(dir.join(name), body).with_context(|| t!("cannot write {}", "не записать {}", dir.join(name).display()))?;
     }
     Ok(())
+}
+
+/// Next to the program, where it is easy to find; AppData is hidden and serves as a fallback.
+/// Рядом с программой, где папку легко найти; скрытая AppData — запасной вариант.
+fn extension_dir() -> Result<std::path::PathBuf> {
+    let old = data_dir().join("extension");
+    let near = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("extension")));
+    if let Some(near) = near.filter(|n| write_extension(n).is_ok()) {
+        // Keep an extension loaded from the old folder up to date. / Обновляем и загруженное из старой папки.
+        if old.exists() {
+            let _ = write_extension(&old);
+        }
+        return Ok(near);
+    }
+    write_extension(&old)?;
+    Ok(old)
 }
 
 fn open(target: &str) {
@@ -381,7 +428,7 @@ fn open(target: &str) {
         Command::new("xdg-open").arg(target).spawn()
     };
     if r.is_err() {
-        println!("Откройте вручную: {target}");
+        println!("{}", t!("Open by hand: {target}", "Откройте вручную: {target}"));
     }
 }
 
@@ -389,6 +436,7 @@ fn header<'a>(r: &'a Request, name: &'static str) -> &'a str {
     r.headers().iter().find(|h| h.field.equiv(name)).map_or("", |h| h.value.as_str())
 }
 
+/// Other sites must not control the panel: check Host (DNS rebinding) and Origin (CSRF).
 /// Чужой сайт не должен управлять панелью: проверяем Host (DNS rebinding) и Origin (CSRF).
 fn allowed(post: bool, path: &str, host: &str, origin: &str) -> bool {
     let own = format!("127.0.0.1:{PORT}");
@@ -400,10 +448,10 @@ fn allowed(post: bool, path: &str, host: &str, origin: &str) -> bool {
 }
 
 fn read<T: DeserializeOwned>(req: &mut Request) -> Result<T> {
-    serde_json::from_reader(req.as_reader()).map_err(|e| anyhow!("неверный запрос: {e}"))
+    serde_json::from_reader(req.as_reader()).map_err(|e| anyhow!("{}", t!("bad request: {e}", "неверный запрос: {e}")))
 }
 
-/// Команды панели. None — такого пути нет.
+/// Panel commands. None means no such path. / Команды панели. None — такого пути нет.
 fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value>> {
     let done = |r: Result<()>| r.map(|_| app.state());
     let access = |r: Result<()>| r.map(|_| access::read());
@@ -421,21 +469,52 @@ fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value
             "device" => access::write_device(a.allow),
             t => access::write(t, a.allow),
         })),
+        "/api/lang" => done(read(req).and_then(|l: Id| {
+            lang::set(&l.id);
+            let mut i = app.inner.lock().unwrap();
+            i.lang = Some(lang::code().into());
+            i.store()
+        })),
+        "/api/firefox" => done(read(req).and_then(|m: Mozilla| {
+            if let Some(on) = m.on {
+                mozilla::set(on, PORT)?;
+            }
+            if let Some(p) = m.place {
+                let mut i = app.inner.lock().unwrap();
+                i.firefox = Some(p).filter(|p| p != "main");
+                i.store()?;
+            }
+            Ok(())
+        })),
+        "/api/folder" => extension_dir().map(|d| {
+            open(&d.display().to_string());
+            json!({})
+        }),
         "/api/settings" => {
             open("ms-settings:privacy-location");
             Ok(json!({}))
         }
-        "/api/chrome" | "/api/edge" => {
-            // Панель нужна в том браузере, где стоит расширение, а он не всегда основной.
-            let edge = path.ends_with("edge");
-            let exe = browser::installed().into_iter().find(|p| p.ends_with("msedge.exe") == edge);
-            match exe.map(|e| Command::new(e).arg(format!("http://127.0.0.1:{PORT}/")).spawn()) {
-                Some(Ok(_)) => Ok(json!({})),
-                _ => Err(anyhow!("{} не найден", if edge { "Edge" } else { "Chrome" })),
-            }
-        }
+        "/api/browser" => read(req).and_then(|b: Id| {
+            // The panel belongs in the browser that has the extension. Only listed browsers are started.
+            // Панель нужна в браузере с расширением. Запускаем только браузеры из списка.
+            let found = browser::installed().into_iter().find(|i| i.exe.to_string_lossy() == b.id);
+            let exe = found.with_context(|| t!("{} not found", "{} не найден", b.id))?.exe;
+            Command::new(exe).arg(format!("http://127.0.0.1:{PORT}/")).spawn()?;
+            Ok(json!({}))
+        }),
         _ => return None,
     })
+}
+
+/// Answer in the format of a network location service. No place means 404: Firefox reports an error,
+/// never the real position. / Ответ в формате сетевой службы геолокации. Нет места — 404:
+/// Firefox сообщит об ошибке, а не настоящее место.
+fn firefox_answer(app: &App) -> Option<(&'static str, Vec<u8>)> {
+    let mut i = app.inner.lock().unwrap();
+    let id = i.firefox.clone().unwrap_or("main".into());
+    let f = i.place(&id)?.fix();
+    let v = json!({"location": {"lat": f.point.lat, "lng": f.point.lon}, "accuracy": f.accuracy.max(1.0)});
+    Some(("application/json", v.to_string().into()))
 }
 
 fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static str, Vec<u8>)> {
@@ -444,7 +523,11 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
     const CSS: &str = "text/css; charset=utf-8";
     const JSON: &str = "application/json";
     Some(match path {
-        "/" => (HTML, include_bytes!("../ui/index.html").to_vec()),
+        "/" => {
+            let html = include_str!("../ui/index.html").replacen("lang=\"en\"", &format!("lang=\"{}\"", lang::code()), 1);
+            (HTML, html.into())
+        }
+        "/i18n.js" => (JS, include_bytes!("../ui/i18n.js").to_vec()),
         "/app.js" => (JS, include_bytes!("../ui/app.js").to_vec()),
         "/style.css" => (CSS, include_bytes!("../ui/style.css").to_vec()),
         "/leaflet.js" => (JS, include_bytes!("../ui/leaflet.js").to_vec()),
@@ -454,10 +537,13 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
         "/check/sw.js" => (JS, check::SW.into()),
         "/check/lang" => ("text/plain", header(req, "Accept-Language").into()),
         "/api/state" => (JSON, app.state().to_string().into()),
+        "/api/firefox" => (JSON, mozilla::state().to_string().into()),
+        "/firefox/geo" => return firefox_answer(app),
         "/api/access" => (JSON, access::read().to_string().into()),
         "/api/info" => {
             let ports: Vec<_> = serialport::available_ports().unwrap_or_default().into_iter().map(|p| p.port_name).collect();
-            let v = json!({"version": env!("CARGO_PKG_VERSION"), "extension": ext.display().to_string(), "ports": ports});
+            let v = json!({"version": env!("CARGO_PKG_VERSION"), "extension": ext.display().to_string(), "ports": ports,
+                "browsers": browser::installed()});
             (JSON, v.to_string().into())
         }
         _ => return None,
@@ -466,7 +552,9 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
 
 fn handle(app: &Arc<App>, ext: &Path, mut req: Request) {
     let path = req.url().split('?').next().unwrap_or("/").to_string();
-    let post = *req.method() == Method::Post;
+    // Firefox itself asks by POST and without Origin; the request only reads.
+    // Сам Firefox обращается через POST и без Origin; запрос только читает.
+    let post = *req.method() == Method::Post && path != "/firefox/geo";
     let (code, mime, body) = if !allowed(post, &path, header(&req, "Host"), header(&req, "Origin")) {
         (403, "text/plain", vec![])
     } else if post {
@@ -497,17 +585,16 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
     let server = match Server::http(("127.0.0.1", PORT)) {
         Ok(s) => Arc::new(s),
         Err(_) if already_running() => {
-            println!("Geoshift уже запущен: {url}");
+            println!("{}", t!("Geoshift is already running: {url}", "Geoshift уже запущен: {url}"));
             if open_page {
                 open(&url);
             }
             return Ok(());
         }
-        Err(e) => bail!("порт {PORT} занят другой программой: {e}"),
+        Err(e) => bail!("{}", t!("port {PORT} is used by another program: {e}", "порт {PORT} занят другой программой: {e}")),
     };
-    let ext = data_dir().join("extension");
-    write_extension(&ext)?;
-    println!("Панель: {url}\nРасширение: {}\n\nНе закрывайте это окно, пока идёт тест. Ctrl+C — стоп.", ext.display());
+    let ext = extension_dir()?;
+    println!("{}", t!("Panel: {url}\nExtension: {}\n\nKeep this window open during the test. Ctrl+C to stop.", "Панель: {url}\nРасширение: {}\n\nНе закрывайте это окно, пока идёт тест. Ctrl+C — стоп.", ext.display()));
     if open_page {
         open(&url);
     }

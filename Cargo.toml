@@ -1,9 +1,9 @@
 [package]
 name = "geoshift"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.85"
-description = "Симулятор местоположения для тестирования: браузер, NMEA/GPX, системная геолокация Windows"
+description = "Location simulator for testing: browsers, NMEA/GPX feeds, Windows location settings"
 
 [dependencies]
 anyhow = "1"
@@ -27,6 +27,7 @@ windows = { version = "0.62", features = [
     "Foundation",
     "Win32_System_LibraryLoader",
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Shell",

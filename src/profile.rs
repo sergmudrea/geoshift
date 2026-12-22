@@ -1,3 +1,4 @@
+//! Consistent profile: time zone from coordinates, languages from the country.
 //! Согласованный профиль: часовой пояс по координатам, языки по стране.
 
 use crate::geo::{Place, Point, Resolved};
@@ -37,6 +38,7 @@ pub fn timezone(p: Point) -> String {
     FINDER.get_or_init(tzf_rs::DefaultFinder::new).get_tz_name(p.lon, p.lat).to_string()
 }
 
+/// Main language of a country. Multilingual countries get the most common one; change it with --lang.
 /// Основной язык страны. Для многоязычных стран взят самый распространённый; меняется через --lang.
 fn languages(cc: &str) -> Vec<String> {
     let main = match cc {

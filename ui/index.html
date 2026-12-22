@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,149 +12,155 @@
 <main>
   <header>
     <h1>Geoshift</h1>
-    <button type="button" id="power" class="badge" role="switch" aria-checked="false" disabled>Выключено</button>
+    <button type="button" id="lang" class="link">Русский</button>
+    <button type="button" id="power" class="badge" role="switch" aria-checked="false" disabled>Off</button>
   </header>
 
   <section id="install" class="notice" hidden>
-    <h2 id="installTitle">Подключите расширение</h2>
-    <p id="wrong" hidden>Подмена работает только в Chrome и Edge. Откройте панель там:</p>
+    <h2 id="installTitle">Connect the extension</h2>
+    <p id="wrong" hidden>This browser cannot use the extension. Open the panel in one of these:</p>
     <ol id="steps">
-      <li>Откройте <code id="extPage">chrome://extensions</code> <button type="button" class="link" data-copy="extPage">Копировать</button></li>
-      <li>Включите «Режим разработчика».</li>
-      <li>Нажмите «<span id="loadText">Загрузить распакованное расширение</span>» и укажите папку
+      <li><span>Open the page</span> <code id="extPage">chrome://extensions</code> <button type="button" class="link" data-copy="extPage">Copy</button></li>
+      <li>Turn on "Developer mode".</li>
+      <li><span>Press "Load unpacked" and choose the folder</span>
         <code id="extPath"></code>
-        <button type="button" class="link" data-copy="extPath">Копировать путь</button>
+        <button type="button" class="link" data-copy="extPath">Copy path</button>
+        <button type="button" class="link" id="folder">Show the folder</button>
       </li>
     </ol>
-    <p id="after">Это нужно один раз. Панель обновится сама.</p>
-    <div class="buttons">
-      <button type="button" id="toChrome">Панель в Chrome</button>
-      <button type="button" id="toEdge">Панель в Edge</button>
-    </div>
+    <p id="after">You do this once. The panel refreshes by itself.</p>
+    <div class="buttons" id="browsers"></div>
   </section>
 
   <form id="form">
     <div id="address">
       <div class="row">
-        <label>Страна <input name="country" autocomplete="off" placeholder="Германия"></label>
-        <label>Город <input name="city" autocomplete="off" placeholder="Берлин"></label>
+        <label>Country <input name="country" autocomplete="off" placeholder="Germany"></label>
+        <label>City <input name="city" autocomplete="off" placeholder="Berlin"></label>
       </div>
-      <label>Улица <input name="street" autocomplete="off" placeholder="Kurfürstendamm"></label>
+      <label>Street <input name="street" autocomplete="off" placeholder="Kurfürstendamm"></label>
       <div class="row">
-        <label>Район <input name="district" autocomplete="off" placeholder="необязательно"></label>
-        <label>Дом <input name="house" autocomplete="off" placeholder="необязательно"></label>
+        <label>District <input name="district" autocomplete="off" placeholder="optional"></label>
+        <label>House <input name="house" autocomplete="off" placeholder="optional"></label>
       </div>
       <fieldset id="section">
-        <legend>Участок улицы</legend>
+        <legend>Street section</legend>
         <div class="range">
           <div class="bar"><i id="fill"></i></div>
-          <input type="range" id="from" min="0" max="100" value="0" aria-label="Начало участка, %">
-          <input type="range" id="to" min="0" max="100" value="100" aria-label="Конец участка, %">
+          <input type="range" id="from" min="0" max="100" value="0" aria-label="Section start, %">
+          <input type="range" id="to" min="0" max="100" value="100" aria-label="Section end, %">
         </div>
-        <output id="sectionText">Вся улица</output>
+        <output id="sectionText">Whole street</output>
       </fieldset>
     </div>
     <div id="picked" hidden>
-      <span>Точка на карте: <b id="pickedText"></b></span>
-      <button type="button" class="link" id="unpick">Вернуться к адресу</button>
+      <span>Point on the map: <b id="pickedText"></b></span>
+      <button type="button" class="link" id="unpick">Back to the address</button>
     </div>
 
     <div class="row three">
-      <label>Скорость, км/ч <input name="speed" type="number" min="0" max="1000" step="any" value="0"></label>
-      <label>Точность, м <input name="accuracy" type="number" min="0" max="10000" step="any" value="15"></label>
-      <label>Повтор (seed) <input name="seed" inputmode="numeric" pattern="[0-9]*" placeholder="случайно"></label>
+      <label>Speed, km/h <input name="speed" type="number" min="0" max="1000" step="any" value="0"></label>
+      <label>Accuracy, m <input name="accuracy" type="number" min="0" max="10000" step="any" value="15"></label>
+      <label>Repeat (seed) <input name="seed" inputmode="numeric" pattern="[0-9]*" placeholder="random"></label>
     </div>
     <details>
-      <summary>Часовой пояс и язык</summary>
+      <summary>Time zone and language</summary>
       <div class="row">
-        <label>Пояс <input name="timezone" placeholder="по координатам"></label>
-        <label>Языки <input name="lang" placeholder="по стране"></label>
+        <label>Time zone <input name="timezone" placeholder="from coordinates"></label>
+        <label>Languages <input name="lang" placeholder="from country"></label>
       </div>
     </details>
     <p id="error" role="alert"></p>
     <div class="buttons">
-      <button class="primary" id="apply">Применить место</button>
+      <button class="primary" id="apply">Apply place</button>
     </div>
   </form>
 
   <section id="now" hidden>
-    <h2>Сейчас</h2>
+    <h2>Now</h2>
     <p id="label"></p>
     <dl>
-      <dt>Координаты</dt><dd id="coords"></dd>
-      <dt>Пояс</dt><dd id="tz"></dd>
-      <dt>Языки</dt><dd id="langs"></dd>
+      <dt>Coordinates</dt><dd id="coords"></dd>
+      <dt>Time zone</dt><dd id="tz"></dd>
+      <dt>Languages</dt><dd id="langs"></dd>
       <dt>Seed</dt><dd id="seed"></dd>
     </dl>
   </section>
 
   <section id="places">
-    <h2>Сохранённые места</h2>
+    <h2>Saved places</h2>
     <form id="savePlace" class="inline">
-      <label>Название <input name="name" placeholder="Берлин, офис" autocomplete="off" required></label>
-      <button>Сохранить адрес из формы</button>
+      <label>Name <input name="name" placeholder="Berlin office" autocomplete="off" required></label>
+      <button>Save the address from the form</button>
     </form>
     <ul class="rules" id="placeList"></ul>
-    <p class="muted">Сохранённое место можно назначить отдельному сайту или программе ниже.</p>
+    <p class="muted">A saved place can be assigned to a site or program below.</p>
   </section>
 
   <section id="sites" hidden>
-    <h2>Где включить</h2>
+    <h2>Where to use it</h2>
     <form id="open">
-      <label>Сайт для теста <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
-      <button>Открыть</button>
+      <label>Site to test <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
+      <button>Open</button>
     </form>
-    <label class="check"><input type="checkbox" id="all"> Во всех вкладках браузера</label>
+    <label class="check"><input type="checkbox" id="all"> In every browser tab</label>
     <p id="tabs"></p>
-    <button type="button" id="check">Проверить подмену</button>
-    <p class="muted">IP-адрес не меняется: по нему сайт видит вашу настоящую страну.</p>
+    <button type="button" id="check">Check the override</button>
+    <p class="muted">Your IP address does not change: by it, a site sees your real country.</p>
   </section>
 
   <section id="who">
-    <h2>Кто видит моё местоположение</h2>
+    <h2>Who sees my location</h2>
     <div id="siteRules" hidden>
-      <h3>Сайты в этом браузере</h3>
+      <h3>Sites in this browser</h3>
       <ul class="rules" id="rules"></ul>
       <form id="addRule" class="inline">
-        <label>Сайт <input name="host" placeholder="example.com" autocomplete="off" required></label>
-        <select name="mode" aria-label="Что видит сайт"></select>
-        <button>Добавить</button>
+        <label>Site <input name="host" placeholder="example.com" autocomplete="off" required></label>
+        <select name="mode" aria-label="What the site sees"></select>
+        <button>Add</button>
       </form>
-      <label class="pair">Остальные сайты
-        <select id="others"><option value="ask">Как настроено в браузере</option><option value="block">Запретить</option></select>
+      <label class="pair">Other sites
+        <select id="others"><option value="ask">Browser settings apply</option><option value="block">Block</option></select>
       </label>
-      <p class="muted">Когда подмена выключена, сайтам с назначенным местом доступ закрыт: настоящие координаты они не получат.</p>
+      <p class="muted">While the override is off, sites with an assigned place are blocked: they never get real coordinates.</p>
     </div>
     <div>
-      <h3>Программы с поддержкой GPS</h3>
+      <h3>Programs with GPS support</h3>
       <form id="addFeed" class="inline">
-        <label>COM- или TCP-порт <input name="target" list="ports" placeholder="COM5 или 10110" autocomplete="off" required></label>
+        <label>COM or TCP port <input name="target" list="ports" placeholder="COM5 or 10110" autocomplete="off" required></label>
         <datalist id="ports"></datalist>
-        <select name="place" aria-label="Место"></select>
-        <button>Добавить</button>
+        <select name="place" aria-label="Place"></select>
+        <button>Add</button>
       </form>
       <ul class="rules" id="feeds"></ul>
-      <p class="muted">Каждой программе свой порт и своё место. В самой программе выберите GPS-приёмник (NMEA) на этом порту.</p>
+      <p class="muted">Each program gets its own port and place. In the program, choose a GPS receiver (NMEA) on that port.</p>
+    </div>
+    <div id="firefoxBox" hidden>
+      <h3>Firefox, LibreWolf, Waterfox, Floorp, Zen</h3>
+      <label class="check"><input type="checkbox" id="firefoxOn"> Override location in these browsers</label>
+      <label class="pair"><span>Place</span> <select id="firefoxPlace"></select></label>
+      <p class="muted">Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.</p>
     </div>
     <div id="winRules" hidden>
-      <h3>Программы Windows</h3>
+      <h3>Windows programs</h3>
       <p id="winNote" class="note" hidden></p>
-      <label class="check"><input type="checkbox" data-target="device"> Геолокация на компьютере (нужны права администратора)</label>
-      <label class="check"><input type="checkbox" data-target="user"> Приложения могут узнавать расположение</label>
-      <label class="check"><input type="checkbox" data-target="desktop"> Классические программы тоже (Chrome, Edge и другие)</label>
+      <label class="check"><input type="checkbox" data-target="device"> Location on this computer (needs administrator rights)</label>
+      <label class="check"><input type="checkbox" data-target="user"> Apps may access location</label>
+      <label class="check"><input type="checkbox" data-target="desktop"> Classic programs too (Chrome, Edge and others)</label>
       <details id="appsBox"><summary></summary><div id="apps"></div></details>
-      <details id="recentBox"><summary>Какие классические программы запрашивали</summary><ul class="rules" id="asked"></ul></details>
-      <button type="button" class="link" id="settings">Открыть настройки Windows</button>
-      <p class="muted">Эти программы видят настоящее место. Windows не умеет давать каждой своё, поэтому здесь доступ только разрешается или запрещается.</p>
+      <details id="recentBox"><summary>Classic programs that asked for it</summary><ul class="rules" id="asked"></ul></details>
+      <button type="button" class="link" id="settings">Open Windows settings</button>
+      <p class="muted">These programs see the real place. Windows cannot give each its own, so access is only allowed or blocked here.</p>
     </div>
   </section>
 
   <section id="recent" hidden>
-    <h2>Недавние</h2>
+    <h2>Recent</h2>
     <ul></ul>
   </section>
 </main>
-<div id="map" aria-label="Карта"></div>
+<div id="map" aria-label="Map"></div>
+<script src="i18n.js"></script>
 <script src="leaflet.js"></script>
 <script src="app.js"></script>
 </body>

@@ -1,3 +1,4 @@
+//! Chrome/Edge overridden through the DevTools Protocol, in a separate profile.
 //! Chrome/Edge с подменой через DevTools Protocol. Отдельный профиль, основной не трогаем.
 
 use crate::{profile::Profile, track::Fix};
@@ -19,6 +20,7 @@ pub struct Options {
     pub data_dir: PathBuf,
     pub proxy: Option<String>,
     pub headless: bool,
+    /// Do not grant permission in advance: the site asks the user.
     /// Не выдавать разрешение заранее: сайт сам спросит пользователя.
     pub prompt: bool,
 }
@@ -38,19 +40,79 @@ struct Session {
     target: String,
 }
 
-/// Установленные браузеры, Chrome первым.
-pub fn installed() -> Vec<PathBuf> {
-    let mut list: Vec<PathBuf> = vec![];
-    for var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
-        if let Some(root) = std::env::var_os(var) {
-            list.push(Path::new(&root).join(r"Google\Chrome\Application\chrome.exe"));
-            list.push(Path::new(&root).join(r"Microsoft\Edge\Application\msedge.exe"));
+/// An installed browser. / Установленный браузер.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct Installed {
+    pub name: String,
+    pub exe: PathBuf,
+    /// "chromium", "mozilla" or "" / движок или пусто
+    pub engine: &'static str,
+}
+
+fn engine(exe: &Path) -> &'static str {
+    match exe.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase().as_str() {
+        "firefox" | "librewolf" | "waterfox" | "floorp" | "zen" => "mozilla",
+        // "browser" is Yandex, "launcher" is Opera. / "browser" — Яндекс, "launcher" — Opera.
+        "chrome" | "msedge" | "brave" | "opera" | "launcher" | "vivaldi" | "browser" | "chromium" | "google-chrome" => "chromium",
+        _ => "",
+    }
+}
+
+/// `"C:\path\app.exe" --flag` -> path. / Путь из команды запуска.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn command_path(cmd: &str) -> PathBuf {
+    let cmd = cmd.trim();
+    match cmd.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(rest).into(),
+        None => match cmd.to_lowercase().find(".exe") {
+            Some(i) => cmd[..i + 4].into(),
+            None => cmd.into(),
+        },
+    }
+}
+
+/// Windows keeps the browser list in the registry, wherever each one is installed.
+/// Windows хранит список браузеров в реестре, где бы они ни стояли.
+#[cfg(windows)]
+fn registered() -> Vec<Installed> {
+    use winreg::{enums::*, RegKey};
+    const CLIENTS: &str = r"SOFTWARE\Clients\StartMenuInternet";
+    let mut out = vec![];
+    for (hive, view) in [(HKEY_CURRENT_USER, 0), (HKEY_LOCAL_MACHINE, KEY_WOW64_64KEY), (HKEY_LOCAL_MACHINE, KEY_WOW64_32KEY)] {
+        let Ok(root) = RegKey::predef(hive).open_subkey_with_flags(CLIENTS, KEY_READ | view) else { continue };
+        for id in root.enum_keys().flatten() {
+            let cmd = root.open_subkey(format!(r"{id}\shell\open\command")).and_then(|k| k.get_value::<String, _>(""));
+            let Ok(cmd) = cmd else { continue };
+            let name = root.open_subkey(&id).and_then(|k| k.get_value::<String, _>("")).unwrap_or(id);
+            let exe = command_path(&cmd);
+            out.push(Installed { engine: engine(&exe), name, exe });
         }
     }
-    // Chrome предпочтительнее Edge, где бы он ни стоял.
-    list.sort_by_key(|p| p.ends_with("msedge.exe"));
-    list.extend(["/usr/bin/google-chrome", "/usr/bin/chromium"].map(PathBuf::from));
-    list.retain(|p| p.exists());
+    out
+}
+
+#[cfg(not(windows))]
+fn registered() -> Vec<Installed> {
+    vec![]
+}
+
+/// Chromium first, Chrome ahead of the rest. / Сначала Chromium, Chrome впереди.
+pub fn installed() -> Vec<Installed> {
+    let mut list = registered();
+    let mut known = |name: &str, exe: PathBuf| list.push(Installed { name: name.into(), engine: engine(&exe), exe });
+    for var in ["PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"] {
+        if let Some(root) = std::env::var_os(var) {
+            known("Google Chrome", Path::new(&root).join(r"Google\Chrome\Application\chrome.exe"));
+            known("Microsoft Edge", Path::new(&root).join(r"Microsoft\Edge\Application\msedge.exe"));
+        }
+    }
+    known("Google Chrome", "/usr/bin/google-chrome".into());
+    known("Chromium", "/usr/bin/chromium".into());
+    list.retain(|b| !b.engine.is_empty() && b.exe.exists());
+    let rank = |b: &Installed| (b.engine != "chromium", !b.exe.to_string_lossy().to_lowercase().contains("chrome"), b.name.clone());
+    list.sort_by_key(rank);
+    let mut seen = std::collections::HashSet::new();
+    list.retain(|b| seen.insert(b.exe.to_string_lossy().to_lowercase()));
     list
 }
 
@@ -65,6 +127,7 @@ fn write_preferences(dir: &Path, p: &Profile, proxy: bool) -> Result<()> {
     let langs = p.languages.join(",");
     prefs["intl"]["accept_languages"] = json!(langs);
     prefs["intl"]["selected_languages"] = json!(langs);
+    // With a proxy, WebRTC would otherwise show the real address and mix regions in the run.
     // С прокси WebRTC иначе показал бы настоящий адрес, и регион прогона был бы смешанным.
     prefs["webrtc"]["ip_handling_policy"] =
         json!(if proxy { "disable_non_proxied_udp" } else { "default" });
@@ -77,10 +140,10 @@ impl Browser {
         let exe = opt
             .exe
             .clone()
-            .or_else(|| installed().into_iter().next())
-            .ok_or_else(|| anyhow!("Chrome или Edge не найден, укажите путь через --browser"))?;
+            .or_else(|| installed().into_iter().find(|b| b.engine == "chromium").map(|b| b.exe))
+            .ok_or_else(|| anyhow!("{}", t!("no Chromium-based browser found, pass its path with --browser", "Chrome или Edge не найден, укажите путь через --browser")))?;
         if opt.proxy.as_deref().is_some_and(|p| p.contains('@')) {
-            bail!("Chrome не принимает логин и пароль в адресе прокси: нужен прокси без авторизации или с доступом по IP");
+            bail!("{}", t!("Chrome does not accept a login and password in the proxy address: use a proxy without authentication or with access by IP", "Chrome не принимает логин и пароль в адресе прокси: нужен прокси без авторизации или с доступом по IP"));
         }
         fs::create_dir_all(&opt.data_dir)?;
         write_preferences(&opt.data_dir, profile, opt.proxy.is_some())?;
@@ -102,12 +165,12 @@ impl Browser {
             cmd.arg("--headless=new");
         }
         if std::env::var_os("GEOSHIFT_NO_SANDBOX").is_some() {
-            cmd.arg("--no-sandbox"); // только для контейнеров CI
+            cmd.arg("--no-sandbox"); // CI containers only / только для контейнеров CI
         }
         let mut child = cmd
             .arg("about:blank")
             .spawn()
-            .with_context(|| format!("не удалось запустить {}", exe.display()))?;
+            .with_context(|| t!("could not start {}", "не удалось запустить {}", exe.display()))?;
         let ws = match connect(port, &mut child) {
             Ok(ws) => ws,
             Err(e) => {
@@ -129,12 +192,13 @@ impl Browser {
         if !opt.prompt {
             b.call("Browser.grantPermissions", json!({"permissions": ["geolocation"]}), None)?;
         }
+        // New tabs, frames and workers wait until the override is applied, then start.
         // Новые вкладки, фреймы и воркеры ждут, пока подмена применится, и только потом стартуют.
         b.call("Target.setAutoAttach", auto_attach(), None)?;
         let end = Instant::now() + Duration::from_secs(10);
         while b.page().is_none() {
             if Instant::now() > end {
-                bail!("браузер не открыл вкладку");
+                bail!("{}", t!("the browser did not open a tab", "браузер не открыл вкладку"));
             }
             b.pump(Duration::from_millis(100))?;
         }
@@ -147,23 +211,23 @@ impl Browser {
         if let Some(s) = session {
             msg["sessionId"] = json!(s);
         }
-        self.ws.send(Message::text(msg.to_string())).context("браузер закрыт")?;
+        self.ws.send(Message::text(msg.to_string())).context(s!("the browser was closed", "браузер закрыт"))?;
         Ok(self.next_id)
     }
 
-    /// Одно сообщение или None по тайм-ауту.
+    /// One message, or None on timeout. / Одно сообщение или None по тайм-ауту.
     fn read(&mut self, wait: Duration) -> Result<Option<Value>> {
         self.ws.get_mut().set_read_timeout(Some(wait.max(Duration::from_millis(1))))?;
         match self.ws.read() {
             Ok(Message::Text(t)) => Ok(Some(serde_json::from_str(&t)?)),
-            Ok(Message::Close(_)) => bail!("браузер закрыт"),
+            Ok(Message::Close(_)) => bail!("{}", t!("the browser was closed", "браузер закрыт")),
             Ok(_) => Ok(None),
             Err(tungstenite::Error::Io(e))
                 if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) =>
             {
                 Ok(None)
             }
-            Err(_) => bail!("браузер закрыт"),
+            Err(_) => bail!("{}", t!("the browser was closed", "браузер закрыт")),
         }
     }
 
@@ -183,9 +247,10 @@ impl Browser {
             }
             self.handle_events()?;
         }
-        bail!("{method}: браузер не ответил")
+        bail!("{}", t!("{method}: no answer from the browser", "{method}: браузер не ответил"))
     }
 
+    /// Handles events for `time`. An error means the browser was closed.
     /// Обрабатывает события в течение `time`. Ошибка означает, что браузер закрыт.
     pub fn pump(&mut self, time: Duration) -> Result<()> {
         let end = Instant::now() + time;
@@ -219,6 +284,7 @@ impl Browser {
                 }
                 "Target.detachedFromTarget" => {
                     self.sessions.remove(&id);
+                    // Time zone and locale are per process: closing one tab may clear them for its neighbour, so apply again.
                     // Пояс и локаль действуют на процесс: закрытие одной вкладки
                     // могло снять их у соседней, поэтому применяем заново.
                     for s in self.sessions.keys().cloned().collect::<Vec<_>>() {
@@ -231,6 +297,7 @@ impl Browser {
         Ok(())
     }
 
+    // Answers are not awaited: workers lack some commands, and Chrome rejects a repeat in the same process, keeping the same value.
     // Ответы здесь не ждём: воркеры часть команд не поддерживают, а повтор
     // в том же процессе Chrome отклоняет, оставляя прежнее (то же) значение.
     fn apply_region(&mut self, s: &str) -> Result<()> {
@@ -269,7 +336,7 @@ impl Browser {
     }
 
     pub fn navigate(&mut self, url: &str) -> Result<()> {
-        let s = self.page().context("нет открытой вкладки")?;
+        let s = self.page().context(s!("no open tab", "нет открытой вкладки"))?;
         let r = self.call("Page.navigate", json!({"url": url}), Some(&s))?;
         if let Some(e) = r["errorText"].as_str() {
             bail!("{url}: {e}");
@@ -278,16 +345,17 @@ impl Browser {
         Ok(())
     }
 
+    /// Evaluates an expression (a Promise is fine) and returns its JSON value.
     /// Выполняет выражение (можно Promise) и возвращает JSON-значение.
     pub fn eval(&mut self, expr: &str) -> Result<Value> {
-        let s = self.page().context("нет открытой вкладки")?;
+        let s = self.page().context(s!("no open tab", "нет открытой вкладки"))?;
         let r = self.call(
             "Runtime.evaluate",
             json!({"expression": expr, "awaitPromise": true, "returnByValue": true, "userGesture": true}),
             Some(&s),
         )?;
         if r["exceptionDetails"].is_object() {
-            bail!("ошибка на странице: {}", r["exceptionDetails"]["exception"]["description"]);
+            bail!("{}", t!("page error: {}", "ошибка на странице: {}", r["exceptionDetails"]["exception"]["description"]));
         }
         Ok(r["result"]["value"].clone())
     }
@@ -302,7 +370,7 @@ impl Browser {
             let _ = self.read(Duration::from_millis(50));
             thread::sleep(Duration::from_millis(20));
         }
-        // Дальше сработает Drop.
+        // Drop does the rest. / Дальше сработает Drop.
     }
 }
 
@@ -329,17 +397,17 @@ fn connect(port: u16, child: &mut Child) -> Result<WebSocket<TcpStream>> {
     loop {
         if let Ok(mut r) = agent.get(format!("http://127.0.0.1:{port}/json/version")).call() {
             let v: Value = r.body_mut().read_json()?;
-            let url = v["webSocketDebuggerUrl"].as_str().context("DevTools не вернул адрес")?;
+            let url = v["webSocketDebuggerUrl"].as_str().context(s!("DevTools returned no address", "DevTools не вернул адрес"))?;
             let stream = TcpStream::connect(("127.0.0.1", port))?;
             stream.set_nodelay(true)?;
             let (ws, _) = tungstenite::client(url, stream).map_err(|e| anyhow!("DevTools: {e}"))?;
             return Ok(ws);
         }
         if let Ok(Some(st)) = child.try_wait() {
-            bail!("браузер сразу завершился ({st}): возможно, этот тестовый профиль уже открыт в другом окне");
+            bail!("{}", t!("the browser exited at once ({st}): this test profile may already be open in another window", "браузер сразу завершился ({st}): возможно, этот тестовый профиль уже открыт в другом окне"));
         }
         if Instant::now() > end {
-            bail!("браузер не открыл порт DevTools (на рабочих ПК это бывает запрещено политикой)");
+            bail!("{}", t!("the browser did not open the DevTools port (work PCs may forbid it by policy)", "браузер не открыл порт DevTools (на рабочих ПК это бывает запрещено политикой)"));
         }
         thread::sleep(Duration::from_millis(150));
     }
@@ -350,6 +418,16 @@ mod tests {
     use super::*;
     use crate::geo::{Place, Point, Resolved};
 
+    #[test]
+    fn browser_commands() {
+        let exe = |c| command_path(c).to_string_lossy().into_owned();
+        assert_eq!(exe(r#""C:\Program Files\Mozilla Firefox\firefox.exe" -url"#), r"C:\Program Files\Mozilla Firefox\firefox.exe");
+        assert_eq!(exe(r"C:\Apps\Brave\brave.exe --x"), r"C:\Apps\Brave\brave.exe");
+        assert_eq!(engine(Path::new("/x/librewolf.exe")), "mozilla");
+        assert_eq!(engine(Path::new("/x/iexplore.exe")), "");
+    }
+
+    /// Needs Chrome installed: cargo test -- --ignored
     /// Нужен установленный Chrome: cargo test -- --ignored
     #[test]
     #[ignore]
@@ -381,6 +459,7 @@ mod tests {
         let seen = b.eval("seen").unwrap();
         assert_eq!(seen.as_array().unwrap().last().unwrap(), &json!([52.503, 5]), "{seen}");
 
+        // A second tab of the same site, then close the first.
         // Вторая вкладка того же сайта, затем закрываем первую.
         let first = b.page().unwrap();
         b.eval("window.open(location.href); 0").unwrap();

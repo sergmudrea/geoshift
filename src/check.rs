@@ -1,3 +1,4 @@
+//! Self-check: opens a local page and compares what a site sees with the profile.
 //! Самопроверка: открывает локальную страницу и сверяет, что видит сайт, с профилем.
 
 use crate::{
@@ -72,14 +73,14 @@ pub fn run(opt: &Options, profile: &Profile, fix: Fix, with_ip: bool, shot: Opti
             break;
         }
     }
-    anyhow::ensure!(ready, "страница проверки не загрузилась");
+    anyhow::ensure!(ready, s!("the check page did not load", "страница проверки не загрузилась"));
     let r = b.eval(&format!("collect({with_ip})"))?;
     let lines = compare(&r, profile, fix);
     if let Some((url, file)) = shot {
         use anyhow::Context;
         b.navigate(url)?;
         b.pump(Duration::from_secs(5))?;
-        let s = b.page().context("нет вкладки")?;
+        let s = b.page().context(s!("no tab", "нет вкладки"))?;
         let r = b.call("Page.captureScreenshot", serde_json::json!({"format": "png"}), Some(&s))?;
         std::fs::write(file, base64(r["data"].as_str().unwrap_or("")))?;
     }
@@ -93,58 +94,60 @@ fn compare(r: &Value, p: &Profile, fix: Fix) -> Vec<Line> {
     let main = &r["region"];
 
     for (name, g) in [
-        ("Координаты: страница", &r["geo"]),
-        ("Координаты: фрейм", &r["same"]["geo"]),
-        ("Координаты: чужой фрейм", &r["cross"]["geo"]),
+        (s!("Coordinates: page", "Координаты: страница"), &r["geo"]),
+        (s!("Coordinates: frame", "Координаты: фрейм"), &r["same"]["geo"]),
+        (s!("Coordinates: cross-site frame", "Координаты: чужой фрейм"), &r["cross"]["geo"]),
     ] {
         match (g["lat"].as_f64(), g["lon"].as_f64()) {
             (Some(lat), Some(lon)) => {
                 let d = distance(Point { lat, lon }, fix.point);
-                add(Some(d < 1.0), name, format!("{lat:.6}, {lon:.6}, расхождение {d:.1} м"));
+                add(Some(d < 1.0), name, t!("{lat:.6}, {lon:.6}, off by {d:.1} m", "{lat:.6}, {lon:.6}, расхождение {d:.1} м"));
             }
-            _ => add(Some(false), name, format!("нет данных: {}", g["error"])),
+            _ => add(Some(false), name, t!("no data: {}", "нет данных: {}", g["error"])),
         }
     }
     for (name, v) in [
-        ("страница", main),
-        ("фрейм", &r["same"]["region"]),
-        ("чужой фрейм", &r["cross"]["region"]),
+        (s!("page", "страница"), main),
+        (s!("frame", "фрейм"), &r["same"]["region"]),
+        (s!("cross-site frame", "чужой фрейм"), &r["cross"]["region"]),
         ("worker", &r["worker"]),
         ("service worker", &r["service"]),
     ] {
-        let tz = v["tz"].as_str().unwrap_or("нет данных");
+        let tz = v["tz"].as_str().unwrap_or(s!("no data", "нет данных"));
+        // Offsets are compared with the main page: Date and Intl must agree in every context.
         // Смещения сверяем с основной страницей: Date и Intl обязаны совпадать во всех контекстах.
         let same = v["winter"] == main["winter"] && v["summer"] == main["summer"];
         add(
             Some(same_zone(tz, &p.timezone) && same),
-            &format!("Часовой пояс: {name}"),
-            format!("{tz}, смещение зимой {} мин, летом {} мин", v["winter"], v["summer"]),
+            &t!("Time zone: {name}", "Часовой пояс: {name}"),
+            t!("{tz}, winter offset {} min, summer {} min", "{tz}, смещение зимой {} мин, летом {} мин", v["winter"], v["summer"]),
         );
         let langs: Vec<&str> = v["languages"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-        let locale = v["locale"].as_str().unwrap_or("нет данных");
+        let locale = v["locale"].as_str().unwrap_or(s!("no data", "нет данных"));
         let short = |s: &str| s.split('-').next().unwrap_or("").to_string();
         add(
             Some(langs.first() == Some(&p.locale()) && short(locale) == short(p.locale())),
-            &format!("Язык: {name}"),
+            &t!("Language: {name}", "Язык: {name}"),
             format!("{} / Intl {locale}", langs.join(",")),
         );
     }
     let header = r["header"].as_str().unwrap_or("");
-    add(Some(header.starts_with(p.locale())), "Заголовок Accept-Language", header.to_string());
+    add(Some(header.starts_with(p.locale())), s!("Accept-Language header", "Заголовок Accept-Language"), header.to_string());
 
     if let Some(ip) = r.get("ip") {
         match ip["country"].as_str() {
             Some(cc) => {
                 let ok = (!p.country_code.is_empty()).then_some(cc == p.country_code);
-                add(ok, "Страна по IP", format!("{cc}, {} ({})", ip["city"].as_str().unwrap_or("?"), ip["org"].as_str().unwrap_or("?")));
+                add(ok, s!("Country by IP", "Страна по IP"), format!("{cc}, {} ({})", ip["city"].as_str().unwrap_or("?"), ip["org"].as_str().unwrap_or("?")));
             }
-            None => add(Some(false), "Страна по IP", format!("не удалось узнать: {}", ip["error"])),
+            None => add(Some(false), s!("Country by IP", "Страна по IP"), t!("unknown: {}", "не удалось узнать: {}", ip["error"])),
         }
     }
-    add(None, "Признак автоматизации", format!("navigator.webdriver = {}", r["webdriver"]));
+    add(None, s!("Automation flag", "Признак автоматизации"), format!("navigator.webdriver = {}", r["webdriver"]));
     out
 }
 
+/// Chrome returns renamed zones (Kiev/Kyiv, Calcutta/Kolkata) under the old name.
 /// Переименованные зоны (Kiev/Kyiv, Calcutta/Kolkata) Chrome возвращает под старым именем.
 fn same_zone(a: &str, b: &str) -> bool {
     let canon = |s: &str| match s {

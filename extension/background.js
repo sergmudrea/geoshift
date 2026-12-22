@@ -1,14 +1,17 @@
+// Override through chrome.debugger: the same commands as DevTools emulation.
 // Подмена через chrome.debugger: те же команды, что у режима эмуляции в DevTools.
 const API = "http://127.0.0.1:47800";
 
-let wanted = new Set();      // вкладки, где подмена включена
-let all = false;             // включать во всех вкладках
+let wanted = new Set();      // tabs with the override on / вкладки, где подмена включена
+let all = false;             // use it in every tab / включать во всех вкладках
 let state = { on: false };
-let rules = { sites: {}, others: "ask" }; // сайт -> "block" | "fake" (текущее место) | id сохранённого места
-let bySite = new Map();      // вкладка -> id места по правилу сайта
+// The program sets the language, the browser is a fallback. / Язык задаёт программа, запасной — язык браузера.
+const tr = (en, ru) => (state.lang ?? chrome.i18n.getUILanguage()).startsWith("ru") ? ru : en;
+let rules = { sites: {}, others: "ask" }; // site -> "block", "fake" (current place) or a saved place id / сайт -> "block" | "fake" (текущее место) | id сохранённого места
+let bySite = new Map();      // tab -> place id from a site rule / вкладка -> id места по правилу сайта
 let failures = 0;
 let timer = null;
-const attached = new Map();  // tabId -> Map(sessionId -> тип), "" — сама вкладка
+const attached = new Map();  // tabId -> Map(sessionId -> type), "" is the tab itself / tabId -> Map(sessionId -> тип), "" — сама вкладка
 
 const ready = Promise.all([
   chrome.storage.session.get({ wanted: [], all: false, bySite: [] }),
@@ -18,6 +21,7 @@ const ready = Promise.all([
   bySite = new Map(s.bySite);
   all = s.all;
   rules = l.rules;
+  // After a restart the old connections cannot be controlled: reopen them.
   // После перезапуска расширения старые подключения не управляются: открываем заново.
   for (const tabId of [...wanted, ...bySite.keys()]) await chrome.debugger.detach({ tabId }).catch(() => {});
   await poll();
@@ -26,7 +30,7 @@ const ready = Promise.all([
 
 const save = () => chrome.storage.session.set({ wanted: [...wanted], bySite: [...bySite], all });
 
-// ---------- какое место у вкладки ----------
+// ---------- place of a tab / какое место у вкладки ----------
 const placeById = id => {
   if (!state.on) return null;
   const p = id === "main" ? state.main : state.places?.[id];
@@ -34,10 +38,11 @@ const placeById = id => {
 };
 const placeOf = tabId => placeById(bySite.get(tabId) ?? "main");
 
-// ---------- кто видит местоположение ----------
+// ---------- who sees the location / кто видит местоположение ----------
 const ruleFor = url => {
   let host;
   try { host = new URL(url).hostname; } catch { return; }
+  // A rule for example.com covers subdomains; the more exact rule wins.
   // Правило для example.com действует и на поддомены; точнее — главнее.
   for (let h = host; h; h = h.includes(".") ? h.slice(h.indexOf(".") + 1) : "") if (Object.hasOwn(rules.sites, h)) return rules.sites[h];
 };
@@ -48,6 +53,7 @@ async function applyRules() {
   await location.clear({});
   if (rules.others === "block") await location.set({ primaryPattern: "<all_urls>", setting: "block" });
   for (const [host, mode] of Object.entries(rules.sites)) {
+    // Without an active override the site would get real coordinates, so access is closed.
     // Без активной подмены сайт получил бы настоящие координаты, поэтому доступ закрыт.
     const setting = mode !== "block" && placeById(mode === "fake" ? "main" : mode) ? "allow" : "block";
     await location.set({ primaryPattern: pattern(host), setting });
@@ -57,13 +63,14 @@ async function applyRules() {
 function setRules({ sites, others }) {
   const clean = {};
   for (const [host, mode] of Object.entries(sites ?? {})) {
-    if (!/^[a-z0-9.-]+$/.test(host) || !/^(fake|block|p\d+)$/.test(mode)) throw new Error(`неверное правило: ${host}`);
+    if (!/^[a-z0-9.-]+$/.test(host) || !/^(fake|block|p\d+)$/.test(mode)) throw new Error(tr(`bad rule: ${host}`, `неверное правило: ${host}`));
     clean[host] = mode;
   }
   rules = { sites: clean, others: others === "block" ? "block" : "ask" };
   return chrome.storage.local.set({ rules }).then(applyRules);
 }
 
+// Attach before the site is requested, so it never sees the real data.
 // Подключаемся до запроса к сайту, чтобы он не успел увидеть настоящие данные.
 async function navigated({ tabId, frameId, url }) {
   if (frameId !== 0) return;
@@ -84,11 +91,12 @@ async function navigated({ tabId, frameId, url }) {
   }
 }
 chrome.webNavigation.onBeforeNavigate.addListener(navigated);
-chrome.webNavigation.onCommitted.addListener(navigated); // после перенаправления адрес другой
-chrome.runtime.onStartup.addListener(() => ready);       // при старте браузера привести правила в порядок
+chrome.webNavigation.onCommitted.addListener(navigated); // the address differs after a redirect / после перенаправления адрес другой
+chrome.runtime.onStartup.addListener(() => ready);       // put the rules in order when the browser starts / при старте браузера привести правила в порядок
 
 function send(tabId, sessionId, method, params = {}) {
   const target = sessionId ? { tabId, sessionId } : { tabId };
+  // Workers lack some commands, and Chrome rejects a repeat in the same process: not an error.
   // Воркеры поддерживают не все команды, а повтор в том же процессе Chrome отклоняет: это не ошибка.
   return chrome.debugger.sendCommand(target, method, params).catch(() => null);
 }
@@ -100,6 +108,7 @@ function applyRegion(tabId, sessionId) {
   return Promise.all([
     send(tabId, sessionId, "Emulation.setTimezoneOverride", { timezoneId: timezone }),
     send(tabId, sessionId, "Emulation.setLocaleOverride", { locale: languages[0] }),
+    // An empty userAgent keeps the real one, only the languages change.
     // Пустой userAgent оставляет настоящий, меняется только список языков.
     send(tabId, sessionId, "Emulation.setUserAgentOverride", { userAgent: "", acceptLanguage: languages.join(",") }),
   ]);
@@ -136,7 +145,7 @@ async function attach(tabId) {
   try {
     await chrome.debugger.attach({ tabId }, "1.3");
   } catch (e) {
-    attached.delete(tabId); // служебная страница chrome:// или вкладка уже закрыта
+    attached.delete(tabId); // a chrome:// page, or the tab is already closed / служебная страница chrome:// или вкладка уже закрыта
     return false;
   }
   await setup(tabId, "", "page");
@@ -146,7 +155,7 @@ async function attach(tabId) {
 
 async function release(tabId) {
   attached.delete(tabId);
-  await chrome.debugger.detach({ tabId }).catch(() => {}); // отключение снимает все подмены
+  await chrome.debugger.detach({ tabId }).catch(() => {}); // detaching clears every override / отключение снимает все подмены
   badge();
 }
 
@@ -165,6 +174,7 @@ async function syncTabs() {
   await Promise.all(ids.map(attach));
 }
 
+// Places available now: site permissions depend on this.
 // Какие места сейчас доступны: от этого зависят разрешения сайтов.
 const available = s => !s.on ? "" : [s.main ? "main" : "", ...Object.entries(s.places ?? {}).filter(([, p]) => p.fix).map(([id]) => id)].join();
 
@@ -176,6 +186,7 @@ async function poll() {
     state = await r.json();
     failures = 0;
   } catch {
+    // The program was closed: return to the real data in a few seconds.
     // Программа закрыта: через несколько секунд возвращаем настоящие данные.
     if (++failures >= 3) state = { on: false };
   }
@@ -194,7 +205,7 @@ async function poll() {
   }
   await syncTabs();
   clearTimeout(timer);
-  await chrome.storage.session.set({ alive: Date.now() }); // вызов API не даёт Chrome усыпить расширение
+  await chrome.storage.session.set({ alive: Date.now() }); // an API call keeps Chrome from suspending the extension / вызов API не даёт Chrome усыпить расширение
   if (state.on || wanted.size || all) timer = setTimeout(poll, 1000);
 }
 
@@ -204,6 +215,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (method === "Target.attachedToTarget") {
     const { sessionId, targetInfo } = params;
     sessions.set(sessionId, targetInfo.type);
+    // Do not await: a paused worker answers only once it runs, and command order is kept.
     // Не ждём ответов: приостановленный воркер ответит только после запуска, а порядок команд сохраняется.
     setup(source.tabId, sessionId, targetInfo.type);
     send(source.tabId, sessionId, "Runtime.runIfWaitingForDebugger");
@@ -213,6 +225,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   }
 });
 
+// Time zone and locale are per process: closing one tab may have cleared them for its neighbour.
 // Пояс и локаль общие на процесс: закрытие одной вкладки могло снять их у соседней.
 function reapply() {
   for (const [tabId, sessions] of attached) for (const id of sessions.keys()) applyRegion(tabId, id);
@@ -221,7 +234,8 @@ function reapply() {
 chrome.debugger.onDetach.addListener(({ tabId }, reason) => {
   attached.delete(tabId);
   chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-  if (reason === "canceled_by_user") { // нажали «Отмена» на жёлтой полосе
+  if (reason === "canceled_by_user") { // "Cancel" was pressed on the debugging bar / нажали «Отмена» на жёлтой полосе
+    // Reload sites with a rule so that they do not get real coordinates.
     // Для сайтов с правилом «подменять» закрываем доступ, иначе ушли бы настоящие координаты.
     for (const id of bySite.keys()) chrome.tabs.reload(id).catch(() => {});
     wanted.clear();
@@ -241,29 +255,30 @@ chrome.tabs.onRemoved.addListener(async tabId => {
 chrome.tabs.onCreated.addListener(async tab => {
   await ready;
   if (!all && !wanted.has(tab.openerTabId)) return;
-  // Вкладка, открытая из тестовой, тоже тестовая.
+  // A tab opened from a test tab is a test tab too. / Вкладка, открытая из тестовой, тоже тестовая.
   if (!all) { wanted.add(tab.id); save(); }
   attach(tab.id);
 });
 
 const status = async tabId => ({
   version: chrome.runtime.getManifest().version,
-  all, rules, count: attached.size, active: !!placeOf(tabId), on: attached.has(tabId),
+  lang: tr("en", "ru"), all, rules, count: attached.size, active: !!placeOf(tabId), on: attached.has(tabId),
   label: placeOf(tabId)?.profile.label, timezone: placeOf(tabId)?.profile.timezone,
 });
 
 async function openTest(url) {
   const u = new URL(url);
-  if (!/^https?:$/.test(u.protocol)) throw new Error("нужен адрес http или https");
+  if (!/^https?:$/.test(u.protocol)) throw new Error(tr("an http or https address is needed", "нужен адрес http или https"));
   await poll();
-  if (!placeById("main")) throw new Error("сначала примените место");
+  if (!placeById("main")) throw new Error(tr("apply a place first", "сначала примените место"));
+  // Blank tab and override first, then the site: even the first request has the right language.
   // Сначала пустая вкладка и подмена, потом сайт: первый же запрос уходит с нужным языком.
   const tab = await chrome.tabs.create({ url: "about:blank" });
   wanted.add(tab.id);
   await save();
-  if (!await attach(tab.id)) throw new Error("не удалось подключиться к вкладке");
+  if (!await attach(tab.id)) throw new Error(tr("could not attach to the tab", "не удалось подключиться к вкладке"));
   await chrome.tabs.update(tab.id, { url: u.href });
-  poll(); // запускает ежесекундное обновление точки
+  poll(); // starts updating the point every second / запускает ежесекундное обновление точки
 }
 
 const actions = {
@@ -284,7 +299,7 @@ const actions = {
     if (m.on && !attached.has(m.tabId)) {
       wanted.delete(m.tabId);
       await save();
-      throw new Error(placeOf(m.tabId) ? "на этой странице подмена невозможна" : "сначала примените место в панели");
+      throw new Error(placeOf(m.tabId) ? tr("this page cannot be overridden", "на этой странице подмена невозможна") : tr("apply a place in the panel first", "сначала примените место в панели"));
     }
     await chrome.tabs.reload(m.tabId);
   },
@@ -299,6 +314,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 });
 
 chrome.runtime.onInstalled.addListener(async () => {
+  // An open panel notices the extension only after a reload.
   // Открытая панель узнаёт о расширении только после перезагрузки.
   for (const t of await chrome.tabs.query({ url: `${API}/*` })) chrome.tabs.reload(t.id);
 });

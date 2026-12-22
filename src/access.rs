@@ -1,3 +1,4 @@
+//! Location access for Windows apps: the same records that the Settings > Privacy > Location page changes. Only the current user's section is written.
 //! Доступ программ Windows к местоположению: те же записи, что меняет страница
 //! «Параметры — Конфиденциальность — Расположение». Меняем только раздел текущего пользователя.
 
@@ -16,6 +17,7 @@ fn allowed(k: &RegKey) -> Option<bool> {
     k.get_value::<String, _>("Value").ok().map(|v| v.eq_ignore_ascii_case("allow"))
 }
 
+/// Last access, Unix seconds (FILETIME in the registry).
 /// Последнее обращение, секунды Unix (в реестре — FILETIME).
 fn last_used(k: &RegKey) -> Option<u64> {
     let get = |n| k.get_value::<u64, _>(n).unwrap_or(0);
@@ -23,6 +25,7 @@ fn last_used(k: &RegKey) -> Option<u64> {
     (t / 10_000_000).checked_sub(11_644_473_600)
 }
 
+/// Administrator policy: shown, never bypassed.
 /// Политика администратора: программа её показывает, но не обходит.
 fn managed() -> bool {
     let lm = RegKey::predef(HKEY_LOCAL_MACHINE);
@@ -42,6 +45,7 @@ pub fn read() -> Value {
     let mut apps = vec![];
     for id in root.enum_keys().flatten().filter(|n| n != DESKTOP) {
         let Ok(k) = root.open_subkey(&id) else { continue };
+        // No Value means a service record, Settings hides it too.
         // Без Value это служебная запись, в Параметрах её тоже нет.
         let Some(on) = allowed(&k) else { continue };
         let name = id.split('_').next().unwrap_or(&id).to_string();
@@ -64,33 +68,37 @@ pub fn read() -> Value {
     out
 }
 
+/// `target`: "user" is the general switch, "desktop" is classic programs, otherwise an app id.
 /// `target`: "user" — общий переключатель, "desktop" — классические программы, иначе id приложения.
 pub fn write(target: &str, allow: bool) -> Result<()> {
     if managed() {
-        bail!("доступ к расположению задан администратором, изменить его здесь нельзя");
+        bail!("{}", t!("location access is managed by your administrator and cannot be changed here", "доступ к расположению задан администратором, изменить его здесь нельзя"));
     }
+    // A fresh profile has no section yet: Windows creates it on first choice, and so do we.
     // На свежем профиле раздела ещё нет: Windows создаёт его при первом выборе, мы тоже.
     let (root, _) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey_with_flags(STORE, KEY_READ | KEY_WRITE)
-        .context("Windows не дала изменить правило")?;
+        .context(s!("Windows refused to change the rule", "Windows не дала изменить правило"))?;
     let value = if allow { "Allow" } else { "Deny" };
     if target == "user" {
-        return root.set_value("Value", &value).context("Windows не дала изменить правило");
+        return root.set_value("Value", &value).context(s!("Windows refused to change the rule", "Windows не дала изменить правило"));
     }
     if target == "desktop" {
         let k = root.create_subkey_with_flags(DESKTOP, KEY_WRITE);
-        return k.and_then(|(k, _)| k.set_value("Value", &value)).context("Windows не дала изменить правило");
+        return k.and_then(|(k, _)| k.set_value("Value", &value)).context(s!("Windows refused to change the rule", "Windows не дала изменить правило"));
     }
     let name = target;
+    // Only existing records are changed: the name comes from the panel.
     // Меняем только существующие записи: имя приходит из панели.
     if !root.enum_keys().flatten().any(|k| k == name) {
-        bail!("программа не найдена");
+        bail!("{}", t!("app not found", "программа не найдена"));
     }
     root.open_subkey_with_flags(name, KEY_READ | KEY_WRITE)
         .and_then(|k| k.set_value("Value", &value))
-        .context("Windows не дала изменить правило")
+        .context(s!("Windows refused to change the rule", "Windows не дала изменить правило"))
 }
 
+/// The computer-wide switch is in the administrator section: Windows asks for confirmation (UAC).
 /// Главный выключатель компьютера лежит в разделе администратора: Windows спросит подтверждение (UAC).
 pub fn write_device(allow: bool) -> Result<()> {
     use windows::{
@@ -105,7 +113,7 @@ pub fn write_device(allow: bool) -> Result<()> {
         },
     };
     if managed() {
-        bail!("доступ к расположению задан администратором, изменить его здесь нельзя");
+        bail!("{}", t!("location access is managed by your administrator and cannot be changed here", "доступ к расположению задан администратором, изменить его здесь нельзя"));
     }
     let value = if allow { "Allow" } else { "Deny" };
     let args = HSTRING::from(format!("add \"HKLM\\{STORE}\" /v Value /t REG_SZ /d {value} /f"));
@@ -119,15 +127,16 @@ pub fn write_device(allow: bool) -> Result<()> {
         ..Default::default()
     };
     let mut code = 1;
+    // SAFETY: the strings outlive the call, and we close the process handle.
     // SAFETY: строки живут до конца вызова, дескриптор процесса закрываем сами.
     unsafe {
-        ShellExecuteExW(&mut info).context("подтверждение не получено")?;
+        ShellExecuteExW(&mut info).context(s!("elevation was not confirmed", "подтверждение не получено"))?;
         WaitForSingleObject(info.hProcess, 30_000);
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
     }
     if code != 0 {
-        bail!("Windows не дала изменить главный выключатель");
+        bail!("{}", t!("Windows refused to change the main switch", "Windows не дала изменить главный выключатель"));
     }
     Ok(())
 }
@@ -136,6 +145,7 @@ pub fn write_device(allow: bool) -> Result<()> {
 mod tests {
     use super::*;
 
+    /// Changes and restores a real setting: cargo test -- --ignored
     /// Меняет и возвращает настоящую настройку: cargo test -- --ignored
     #[test]
     #[ignore]

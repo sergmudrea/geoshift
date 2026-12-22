@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Geoshift",
-  "version": "0.2.0",
-  "description": "Подмена местоположения, часового пояса и языка в выбранных вкладках. Место задаётся в панели Geoshift.",
+  "version": "0.3.0",
+  "description": "Sets location, time zone and language in chosen tabs. / Задаёт место, пояс и язык в выбранных вкладках.",
   "minimum_chrome_version": "125",
   "permissions": ["debugger", "storage", "contentSettings", "webNavigation"],
   "host_permissions": ["http://127.0.0.1:47800/*"],

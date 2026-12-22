@@ -13,12 +13,12 @@ jobs:
       - uses: actions/checkout@v5
       - run: cargo build --release --locked
       - run: cargo test --locked -- --include-ignored --nocapture --test-threads=1
-      - name: Проверка в настоящем Chrome
+      - name: Check in real Chrome
         run: .\target\release\geoshift.exe check --lat 52.5032 --lon 13.33 --lang de-DE,de --seed 1
-      - name: Поиск адреса
+      - name: Address lookup
         continue-on-error: true
         run: .\target\release\geoshift.exe resolve --country Germany --city Berlin --street "Kurfürstendamm" --section middle --seed 1
-      - name: Системный часовой пояс
+      - name: System time zone
         run: |
           $before = tzutil /g
           $p = Start-Process .\target\release\geoshift.exe -PassThru -ArgumentList 'system --lat 35.66 --lon 139.7 --lang ja --seed 1 --set-timezone --timezone-only'
@@ -29,13 +29,13 @@ jobs:
           $after = tzutil /g
           "$before -> $during -> $after"
           if ($during -ne 'Tokyo Standard Time' -or $after -ne $before) { exit 1 }
-      - name: Системная подмена (ожидаем отказ без токена)
+      - name: System override (refusal expected without a token)
         continue-on-error: true
         run: |
           $p = Start-Process .\target\release\geoshift.exe -PassThru -NoNewWindow -ArgumentList 'system --lat 35.66 --lon 139.7 --lang ja --seed 1'
           Start-Sleep 6
-          if (!$p.HasExited) { "Подмена принята"; Stop-Process $p }
-      - name: Панель и выключатели геолокации
+          if (!$p.HasExited) { "Override accepted"; Stop-Process $p }
+      - name: Panel, switches and Firefox
         run: |
           $p = Start-Process .\target\release\geoshift.exe -PassThru -ArgumentList 'ui --no-open'
           Start-Sleep 3
@@ -46,9 +46,24 @@ jobs:
           $a | ConvertTo-Json -Depth 5
           if ($null -ne $a.device) {
             $r = Post '/api/access' @{ target = 'device'; allow = !$a.device }
-            if ($r.device -eq $a.device) { throw 'главный выключатель не сработал' }
+            if ($r.device -eq $a.device) { throw 'main switch did not work' }
             Post '/api/access' @{ target = 'device'; allow = $a.device } | Out-Null
           }
           $s = Post '/api/start' @{ place = @{ lat = 52.5; lon = 13.4; lang = 'de' } }
-          if ($s.main.profile.timezone -ne 'Europe/Berlin') { throw 'место не применилось' }
+          if ($s.main.profile.timezone -ne 'Europe/Berlin') { throw 'place was not applied' }
+          $info = Invoke-RestMethod "$u/api/info"
+          $info.browsers | Format-Table
+          if (!($info.browsers.name -match 'Chrome') -or !($info.browsers.engine -contains 'mozilla')) { throw 'browsers not found' }
+          if (!(Test-Path .\target\release\extension\manifest.json)) { throw 'no extension folder next to the program' }
+          $prof = "$env:APPDATA\Mozilla\Firefox\Profiles\test.geoshift"
+          New-Item -ItemType Directory -Force $prof | Out-Null
+          Set-Content "$prof\prefs.js" 'user_pref("permissions.default.geo", 1);'
+          Post '/api/firefox' @{ on = $true } | Out-Null
+          Get-Content "$prof\user.js"
+          pip install --quiet selenium
+          python .github/firefox.py $prof
+          if ($LASTEXITCODE) { throw 'Firefox did not get the place' }
+          Start-Sleep 3
+          Post '/api/firefox' @{ on = $false } | Out-Null
+          if ((Get-Content "$prof\user.js", "$prof\prefs.js") -match 'firefox/geo') { throw 'Firefox settings were left behind' }
           Stop-Process $p

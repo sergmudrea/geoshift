@@ -1,4 +1,4 @@
-//! Адрес -> точка. Геокодирование через Nominatim (OpenStreetMap) и геометрия улицы.
+//! Address -> point. Geocoding with Nominatim (OpenStreetMap) and street geometry. / Адрес -> точка. Геокодирование через Nominatim (OpenStreetMap) и геометрия улицы.
 
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -13,40 +13,40 @@ pub struct Point {
     pub lon: f64,
 }
 
-/// Что задаёт пользователь: флагами, в мастере или в файле сценариев.
+/// What the user sets: with flags, in the panel or in a scenario file. / Что задаёт пользователь: флагами, в мастере или в файле сценариев.
 #[derive(clap::Args, Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Place {
-    /// Имя сценария (используется в файле сценариев)
+    /// Scenario name (used in scenario files) / Имя сценария (используется в файле сценариев)
     #[arg(skip)]
     pub name: Option<String>,
-    /// Страна: «Germany», «Германия»
+    /// Country / Страна: «Germany», «Германия»
     #[arg(long)]
     pub country: Option<String>,
-    /// Город
+    /// City / Город
     #[arg(long)]
     pub city: Option<String>,
-    /// Улица
+    /// Street / Улица
     #[arg(long)]
     pub street: Option<String>,
-    /// Район города: помогает, если улиц с таким именем несколько
+    /// District: helps when several streets share a name / Район города: помогает, если улиц с таким именем несколько
     #[arg(long)]
     pub district: Option<String>,
-    /// Участок улицы: start, middle, end, процент («30%») или диапазон («20-40%»)
+    /// Street section: start, middle, end, a percentage (30%) or a range (20-40%) / Участок улицы: start, middle, end, процент («30%») или диапазон («20-40%»)
     #[arg(long)]
     pub section: Option<String>,
-    /// Номер дома (точнее, чем --section)
+    /// House number (more exact than --section) / Номер дома (точнее, чем --section)
     #[arg(long, conflicts_with = "section")]
     pub house: Option<String>,
-    /// Готовые координаты вместо адреса
+    /// Coordinates instead of an address / Готовые координаты вместо адреса
     #[arg(long, requires = "lon", allow_hyphen_values = true)]
     pub lat: Option<f64>,
     #[arg(long, requires = "lat", allow_hyphen_values = true)]
     pub lon: Option<f64>,
-    /// Часовой пояс IANA; по умолчанию определяется по координатам
+    /// IANA time zone; by default taken from the coordinates / Часовой пояс IANA; по умолчанию определяется по координатам
     #[arg(long)]
     pub timezone: Option<String>,
-    /// Языки браузера, напр. «de-DE,de»; по умолчанию по стране
+    /// Browser languages, e.g. de-DE,de; by default taken from the country / Языки браузера, напр. «de-DE,de»; по умолчанию по стране
     #[arg(long)]
     pub lang: Option<String>,
 }
@@ -54,15 +54,15 @@ pub struct Place {
 #[derive(Clone, Debug)]
 pub struct Resolved {
     pub point: Point,
-    /// Линия улицы, если она известна: по ней идёт движение.
+    /// Street line, if known: movement follows it. / Линия улицы, если она известна: по ней идёт движение.
     pub line: Vec<Point>,
-    /// Начальное положение на линии, метры от начала.
+    /// Starting position on the line, metres from its start. / Начальное положение на линии, метры от начала.
     pub offset_m: f64,
     pub country_code: String,
     pub label: String,
 }
 
-// ---------- геометрия ----------
+// ---------- geometry / геометрия ----------
 
 const EARTH_M: f64 = 6_371_008.8;
 
@@ -82,7 +82,7 @@ pub fn bearing(a: Point, b: Point) -> f64 {
     (y.atan2(x).to_degrees() + 360.0) % 360.0
 }
 
-/// Сдвиг точки на метры к северу и востоку.
+/// Shifts a point by metres north and east. / Сдвиг точки на метры к северу и востоку.
 pub fn shift(p: Point, north: f64, east: f64) -> Point {
     let lat = p.lat + (north / EARTH_M).to_degrees();
     let lon = p.lon + (east / (EARTH_M * p.lat.to_radians().cos().max(1e-6))).to_degrees();
@@ -96,7 +96,7 @@ pub fn length(line: &[Point]) -> f64 {
     line.windows(2).map(|w| distance(w[0], w[1])).sum()
 }
 
-/// Точка и направление на расстоянии `m` метров от начала линии.
+/// Point and heading `m` metres from the start of the line. / Точка и направление на расстоянии `m` метров от начала линии.
 pub fn along(line: &[Point], m: f64) -> (Point, f64) {
     let mut left = m.max(0.0);
     let mut heading = 0.0;
@@ -116,7 +116,7 @@ pub fn along(line: &[Point], m: f64) -> (Point, f64) {
         }
         left -= d;
     }
-    (*line.last().expect("линия не пуста"), heading)
+    (*line.last().expect(s!("line is not empty", "линия не пуста")), heading)
 }
 
 fn nearest_offset(line: &[Point], p: Point) -> f64 {
@@ -128,6 +128,7 @@ fn nearest_offset(line: &[Point], p: Point) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// OSM usually splits a street into pieces. Join them from the longest one, adding the nearest end while the gap is within `max_gap` metres.
 /// Улица в OSM обычно разбита на куски. Сшиваем их от самого длинного,
 /// присоединяя ближайший конец, пока разрыв не больше `max_gap` метров.
 fn stitch(mut parts: Vec<Vec<Point>>, max_gap: f64) -> Vec<Point> {
@@ -157,7 +158,7 @@ fn stitch(mut parts: Vec<Vec<Point>>, max_gap: f64) -> Vec<Point> {
             break;
         }
         let mut part = parts.remove(i);
-        // Параллельная проезжая часть: оба конца уже лежат на линии, не удваиваем улицу.
+        // Parallel carriageway: both ends already lie on the line, so do not double the street. / Параллельная проезжая часть: оба конца уже лежат на линии, не удваиваем улицу.
         let on_line = |p: Point| distance(along(&line, nearest_offset(&line, p)).0, p) < 40.0;
         if on_line(part[0]) && on_line(part[part.len() - 1]) {
             continue;
@@ -175,7 +176,7 @@ fn stitch(mut parts: Vec<Vec<Point>>, max_gap: f64) -> Vec<Point> {
     line
 }
 
-/// Участок улицы -> доля длины. `random` в диапазоне 0..1.
+/// Street section -> share of length. `random` is within 0..1. / Участок улицы -> доля длины. `random` в диапазоне 0..1.
 pub fn parse_section(s: &str, random: f64) -> Result<f64> {
     let s = s.trim().to_lowercase();
     let range = match s.as_str() {
@@ -189,16 +190,16 @@ pub fn parse_section(s: &str, random: f64) -> Result<f64> {
                 .split('-')
                 .map(|x| x.trim().trim_end_matches('%').parse::<f64>().map(|v| v / 100.0))
                 .collect::<Result<_, _>>()
-                .map_err(|_| anyhow!("не понял участок «{other}»: start, middle, end, 30% или 20-40%"))?;
+                .map_err(|_| anyhow!("{}", t!("unknown section \"{other}\": use start, middle, end, 30% or 20-40%", "не понял участок «{other}»: start, middle, end, 30% или 20-40%")))?;
             match nums[..] {
                 [a] => (a, a),
                 [a, b] => (a, b),
-                _ => bail!("не понял участок «{other}»"),
+                _ => bail!("{}", t!("unknown section \"{other}\"", "не понял участок «{other}»")),
             }
         }
     };
     if !(0.0..=1.0).contains(&range.0) || !(range.0..=1.0).contains(&range.1) {
-        bail!("участок должен быть в пределах 0–100%, начало не больше конца");
+        bail!("{}", t!("the section must be within 0-100%, start not after end", "участок должен быть в пределах 0–100%, начало не больше конца"));
     }
     Ok(range.0 + (range.1 - range.0) * random)
 }
@@ -219,7 +220,7 @@ impl Geocoder {
                 return Ok(v);
             }
         }
-        // Правила публичного сервера: не больше одного запроса в секунду.
+        // Public server policy: at most one request per second. / Правила публичного сервера: не больше одного запроса в секунду.
         thread::sleep(Duration::from_millis(1100));
         let tls = ureq::tls::TlsConfig::builder()
             .provider(ureq::tls::TlsProvider::NativeTls)
@@ -241,10 +242,10 @@ impl Geocoder {
         }
         let answer: Value = req
             .call()
-            .context("геокодер недоступен (можно задать --lat и --lon вручную)")?
+            .context(s!("geocoder unavailable (you can set --lat and --lon by hand)", "геокодер недоступен (можно задать --lat и --lon вручную)"))?
             .body_mut()
             .read_json()
-            .context("геокодер вернул неожиданный ответ")?;
+            .context(s!("unexpected geocoder answer", "геокодер вернул неожиданный ответ"))?;
         if let (Some(f), false) = (file, answer.as_array().is_some_and(|a| a.is_empty())) {
             let _ = f.parent().map(fs::create_dir_all);
             let _ = fs::write(f, answer.to_string());
@@ -257,14 +258,14 @@ impl Geocoder {
         all.extend_from_slice(params);
         match self.get("search", &all)? {
             Value::Array(a) => Ok(a),
-            other => bail!("геокодер: {}", other["error"]),
+            other => bail!("{}", t!("geocoder: {}", "геокодер: {}", other["error"])),
         }
     }
 
     fn find(&self, place: &Place, house: Option<&str>) -> Result<Vec<Value>> {
         let street = place.street.as_deref().filter(|s| !s.is_empty());
         let street = street.map(|s| house.map_or(s.to_string(), |h| format!("{h} {s}")));
-        // В структурном запросе Nominatim нет района, поэтому с районом ищем свободной строкой.
+        // Structured Nominatim queries have no district, so use free text with one. / В структурном запросе Nominatim нет района, поэтому с районом ищем свободной строкой.
         if let Some(d) = place.district.as_deref().filter(|s| !s.is_empty()) {
             let q = [street.as_deref(), Some(d), place.city.as_deref(), place.country.as_deref()]
                 .into_iter()
@@ -286,13 +287,13 @@ impl Geocoder {
         self.search(&p)
     }
 
-    /// `random` (0..1) выбирает точку внутри заданного участка.
+    /// `random` (0..1) picks a point within the section. / `random` (0..1) выбирает точку внутри заданного участка.
     pub fn resolve(&self, place: &Place, random: f64) -> Result<Resolved> {
         if let (Some(lat), Some(lon)) = (place.lat, place.lon) {
             if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
-                bail!("координаты вне допустимого диапазона");
+                bail!("{}", t!("coordinates out of range", "координаты вне допустимого диапазона"));
             }
-            // Страна нужна для языка; без сети координаты всё равно работают.
+            // The country sets the language; coordinates still work offline. / Страна нужна для языка; без сети координаты всё равно работают.
             let near = if place.lang.is_none() {
                 let (a, b) = (format!("{lat:.6}"), format!("{lon:.6}"));
                 self.get("reverse", &[("lat", &a), ("lon", &b)]).unwrap_or_default()
@@ -308,18 +309,18 @@ impl Geocoder {
             });
         }
         if place.country.is_none() && place.city.is_none() {
-            bail!("задайте --country и --city (и при желании --street) либо --lat и --lon");
+            bail!("{}", t!("set a country and city (and optionally a street), or coordinates", "задайте --country и --city (и при желании --street) либо --lat и --lon"));
         }
         let house = place.house.as_deref().filter(|s| !s.is_empty());
         if (house.is_some() || place.section.is_some()) && place.street.is_none() {
-            bail!("--house и --section работают только вместе с --street");
+            bail!("{}", t!("house and section need a street", "--house и --section работают только вместе с --street"));
         }
 
         let house_hit = match house {
             Some(h) => {
                 let hits = self.find(place, Some(h))?;
                 let hit = hits.into_iter().find(|v| v["address"]["house_number"].is_string());
-                Some(hit.ok_or_else(|| anyhow!("дом {h} не найден в OpenStreetMap; попробуйте --section"))?)
+                Some(hit.ok_or_else(|| anyhow!("{}", t!("house {h} is not in OpenStreetMap; try a street section", "дом {h} не найден в OpenStreetMap; попробуйте --section")))?)
             }
             None => None,
         };
@@ -330,8 +331,8 @@ impl Geocoder {
         let top = match (top, &house_hit) {
             (Some(t), _) => t,
             (None, Some(h)) => h,
-            (None, None) if place.street.is_some() => bail!("улица не найдена: проверьте написание или добавьте --district"),
-            (None, None) => hits.first().ok_or_else(|| anyhow!("место не найдено: проверьте страну и город"))?,
+            (None, None) if place.street.is_some() => bail!("{}", t!("street not found: check the spelling or add a district", "улица не найдена: проверьте написание или добавьте --district")),
+            (None, None) => hits.first().ok_or_else(|| anyhow!("{}", t!("place not found: check the country and city", "место не найдено: проверьте страну и город")))?,
         };
 
         let mut line = vec![];
@@ -373,8 +374,8 @@ impl Geocoder {
 fn point_of(v: &Value) -> Result<Point> {
     let get = |k: &str| v[k].as_str().and_then(|s| s.parse().ok()).or(v[k].as_f64());
     Ok(Point {
-        lat: get("lat").context("в ответе геокодера нет lat")?,
-        lon: get("lon").context("в ответе геокодера нет lon")?,
+        lat: get("lat").context(s!("no lat in the geocoder answer", "в ответе геокодера нет lat"))?,
+        lon: get("lon").context(s!("no lon in the geocoder answer", "в ответе геокодера нет lon"))?,
     })
 }
 
@@ -433,7 +434,7 @@ mod tests {
         assert_eq!(line.len(), 4);
     }
 
-    /// Локальная заглушка Nominatim: проверяем разбор ответа без сети.
+    /// Local Nominatim stub: tests parsing without a network. / Локальная заглушка Nominatim: проверяем разбор ответа без сети.
     #[test]
     fn resolves_street_and_house() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();

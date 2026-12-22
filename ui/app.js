@@ -1,21 +1,21 @@
 const $ = id => document.getElementById(id);
 const form = $("form");
 let state = { on: false, main: null, places: {}, feeds: [] };
-let ext = null;        // ответ расширения или null
-let picked = null;     // точка, выбранная на карте
+let ext = null;        // the extension's answer or null / ответ расширения или null
+let picked = null;     // a point picked on the map / точка, выбранная на карте
 let rev = null;
 let version = "";
 
-// ---------- связь ----------
+// ---------- connection / связь ----------
 async function api(path, body) {
   let r;
   try {
     r = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    throw new Error("Программа geoshift.exe не отвечает. Запустите её снова.");
+    throw new Error(tr("geoshift.exe is not answering. Start it again.", "Программа geoshift.exe не отвечает. Запустите её снова."));
   }
   const v = await r.json();
-  if (!r.ok) throw new Error(v.error ?? `Ошибка ${r.status}`);
+  if (!r.ok) throw new Error(v.error ?? tr(`Error ${r.status}`, `Ошибка ${r.status}`));
   return v;
 }
 
@@ -30,15 +30,15 @@ function extension(message, ms = 8000) {
   return new Promise((ok, no) => {
     const id = ++nextId;
     waiting.set(id, a => a?.error ? no(new Error(a.error)) : ok(a));
-    setTimeout(() => { if (waiting.delete(id)) no(new Error("расширение не отвечает")); }, ms);
+    setTimeout(() => { if (waiting.delete(id)) no(new Error(tr("the extension is not answering", "расширение не отвечает"))); }, ms);
     postMessage({ to: "geoshift-extension", id, message }, location.origin);
   });
 }
 
-// ---------- карта ----------
+// ---------- map / карта ----------
 const map = L.map("map").setView([50, 15], 4);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19, attribution: '&copy; участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  maxZoom: 19, attribution: tr('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', '&copy; участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'),
 }).addTo(map);
 const street = L.polyline([], { color: "#0f7a64", weight: 5, opacity: .7 }).addTo(map);
 const circle = L.circle([0, 0], { radius: 0, weight: 1, color: "#c96a00", fillColor: "#ffb23e", fillOpacity: .25 });
@@ -60,22 +60,23 @@ function pick(p) {
 }
 $("unpick").onclick = () => pick(null);
 
-// ---------- участок улицы ----------
+// ---------- street section / участок улицы ----------
 const [from, to] = [$("from"), $("to")];
 function section(e) {
   if (+from.value > +to.value) {
     if (e?.target === from) from.value = to.value; else to.value = from.value;
   }
   const [a, b] = [+from.value, +to.value];
+  // Near the right edge the left handle must be on top, or it cannot be grabbed.
   // У правого края верхним должен быть левый ползунок, иначе его не ухватить.
   from.style.zIndex = a > 50 ? 1 : 0;
   $("fill").style.cssText = `left:${a}%;width:${b - a}%`;
-  $("sectionText").textContent = a === 0 && b === 100 ? "Вся улица" : a === b ? `${a}% от начала` : `${a}–${b}% от начала`;
+  $("sectionText").textContent = a === 0 && b === 100 ? tr("Whole street", "Вся улица") : a === b ? tr(`${a}% from the start`, `${a}% от начала`) : tr(`${a}–${b}% from the start`, `${a}–${b}% от начала`);
 }
 from.oninput = to.oninput = section;
 form.house.oninput = () => { $("section").disabled = !!form.house.value.trim(); };
 
-// ---------- применить ----------
+// ---------- apply / применить ----------
 function read() {
   const place = {};
   const names = picked ? ["timezone", "lang"] : ["country", "city", "street", "district", "house", "timezone", "lang"];
@@ -98,12 +99,18 @@ function fill(req) {
   form.house.oninput();
   section();
 }
-const fail = e => { $("error").textContent = e.message; };
+let hideError;
+const fail = e => {
+  $("error").textContent = e.message;
+  clearTimeout(hideError);
+  hideError = setTimeout(() => { $("error").textContent = ""; }, 10000);
+};
+$("error").onclick = () => { $("error").textContent = ""; };
 
 async function apply(req) {
   $("error").textContent = "";
   $("apply").disabled = true;
-  $("apply").textContent = "Ищу место…";
+  $("apply").textContent = tr("Looking up…", "Ищу место…");
   try {
     show(await api("/api/start", req));
     remember(req);
@@ -111,11 +118,12 @@ async function apply(req) {
     await sync();
   } catch (e) { fail(e); }
   $("apply").disabled = false;
-  $("apply").textContent = "Применить место";
+  $("apply").textContent = tr("Apply place", "Применить место");
 }
 form.onsubmit = e => { e.preventDefault(); apply(read()); };
 $("power").onclick = () => act(state.on ? "/api/stop" : "/api/on", {}).then(sync);
 
+// Command the program, then make the extension reread the state at once.
 // Команда программе, затем расширение сразу перечитывает состояние.
 async function act(path, body) {
   $("error").textContent = "";
@@ -126,7 +134,7 @@ async function act(path, body) {
   } catch (e) { fail(e); }
 }
 
-// ---------- сохранённые места ----------
+// ---------- saved places / сохранённые места ----------
 $("savePlace").onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
@@ -144,35 +152,37 @@ const item = (text, ...rest) => {
   li.append(n, ...rest);
   return li;
 };
+// Current place plus saved ones; a deleted place stays visible as an error.
 // Варианты «текущее место + сохранённые»; удалённое место остаётся видно как ошибка.
 function choices(select, value, block) {
-  const list = [[block ? "fake" : "main", "Текущее место"], ...Object.entries(state.places).map(([id, p]) => [id, p.name])];
-  if (block) list.push(["block", "Запретить"]);
-  if (value && !list.some(([v]) => v === value)) list.push([value, "Место удалено"]);
+  const list = [[block ? "fake" : "main", tr("Current place", "Текущее место")], ...Object.entries(state.places).map(([id, p]) => [id, p.name])];
+  if (block) list.push(["block", tr("Block", "Запретить")]);
+  if (value && !list.some(([v]) => v === value)) list.push([value, tr("Deleted place", "Место удалено")]);
   select.replaceChildren(...list.map(([v, t]) => new Option(t, v)));
   if (value) select.value = value;
 }
 let shownPlaces = "";
 function showPlaces() {
-  const key = JSON.stringify([Object.entries(state.places).map(([id, p]) => [id, p.name, p.profile?.label]), state.feeds]);
+  const key = JSON.stringify([Object.entries(state.places).map(([id, p]) => [id, p.name, p.profile?.label]), state.feeds, state.firefox]);
   if (key === shownPlaces) return;
   shownPlaces = key;
   shownRules = "";
   $("placeList").replaceChildren(...Object.entries(state.places).map(([id, p]) => {
     const li = item(p.name,
-      button("Включить", `Включить место ${p.name}`, () => { fill(p.request); apply(p.request); }),
-      button("Удалить", `Удалить место ${p.name}`, () => act("/api/places/remove", { id })));
-    li.title = p.profile?.label ?? "Загружается…";
+      button(tr("Use", "Включить"), tr(`Use place ${p.name}`, `Включить место ${p.name}`), () => { fill(p.request); apply(p.request); }),
+      button(tr("Delete", "Удалить"), tr(`Delete place ${p.name}`, `Удалить место ${p.name}`), () => act("/api/places/remove", { id })));
+    li.title = p.profile?.label ?? tr("Loading…", "Загружается…");
     return li;
   }));
   choices($("addRule").mode, $("addRule").mode.value, true);
+  choices($("firefoxPlace"), state.firefox ?? "main", false);
   choices($("addFeed").place, $("addFeed").place.value, false);
   $("feeds").replaceChildren(...state.feeds.map(f => {
     const s = document.createElement("small");
     s.textContent = f.status;
-    const place = f.place === "main" ? "Текущее место" : state.places[f.place]?.name;
+    const place = f.place === "main" ? tr("Current place", "Текущее место") : state.places[f.place]?.name;
     return item(`${/^\d+$/.test(f.target) ? `127.0.0.1:${f.target}` : f.target}: ${place}`, s,
-      button("Убрать", `Убрать поток ${f.target}`, () => act("/api/feeds/remove", { id: f.target })));
+      button(tr("Remove", "Убрать"), tr(`Remove feed ${f.target}`, `Убрать поток ${f.target}`), () => act("/api/feeds/remove", { id: f.target })));
   }));
 }
 $("addFeed").onsubmit = async e => {
@@ -181,7 +191,7 @@ $("addFeed").onsubmit = async e => {
   if (await act("/api/feeds", { target: f.target.value, place: f.place.value })) f.target.value = "";
 };
 
-// ---------- недавние ----------
+// ---------- recent / недавние ----------
 const load = () => { try { return JSON.parse(localStorage.recent ?? "[]"); } catch { return []; } };
 function remember(req) {
   const key = r => JSON.stringify(r.place);
@@ -202,12 +212,12 @@ function recent() {
   }));
 }
 
-// ---------- показ ----------
+// ---------- display / показ ----------
 function show(full) {
   state = full;
   const s = full.main, on = full.on && !!s;
-  $("power").textContent = full.on ? "Включено" : "Выключено";
-  $("power").title = full.on ? "Нажмите, чтобы выключить" : "Нажмите, чтобы включить";
+  $("power").textContent = full.on ? tr("On", "Включено") : tr("Off", "Выключено");
+  $("power").title = full.on ? tr("Press to turn off", "Нажмите, чтобы выключить") : tr("Press to turn on", "Нажмите, чтобы включить");
   $("power").disabled = !s && !Object.keys(full.places).length;
   $("power").setAttribute("aria-checked", full.on);
   $("power").classList.toggle("on", full.on);
@@ -223,7 +233,7 @@ function show(full) {
   }
   const { fix, profile } = s, at = [fix.point.lat, fix.point.lon];
   $("label").textContent = profile.label;
-  $("coords").textContent = `${at[0].toFixed(6)}, ${at[1].toFixed(6)} (±${Math.round(fix.accuracy)} м)`;
+  $("coords").textContent = `${at[0].toFixed(6)}, ${at[1].toFixed(6)} (±${Math.round(fix.accuracy)} ${tr("m", "м")})`;
   $("tz").textContent = profile.timezone;
   $("langs").textContent = profile.languages.join(", ");
   $("seed").textContent = s.seed;
@@ -238,7 +248,7 @@ function show(full) {
   }
 }
 
-// ---------- кто видит ----------
+// ---------- who sees it / кто видит ----------
 let shownRules = "";
 function showRules(rules) {
   const key = JSON.stringify(rules);
@@ -248,10 +258,10 @@ function showRules(rules) {
   $("others").value = rules.others;
   $("rules").replaceChildren(...Object.entries(rules.sites).sort().map(([host, mode]) => {
     const select = document.createElement("select");
-    select.setAttribute("aria-label", `Что видит ${host}`);
+    select.setAttribute("aria-label", tr(`What ${host} sees`, `Что видит ${host}`));
     choices(select, mode, true);
     select.onchange = () => saveRules({ ...rules, sites: { ...rules.sites, [host]: select.value } });
-    return item(host, select, button("Убрать", `Убрать правило для ${host}`, () => {
+    return item(host, select, button(tr("Remove", "Убрать"), tr(`Remove the rule for ${host}`, `Убрать правило для ${host}`), () => {
       const { [host]: _, ...sites } = rules.sites;
       saveRules({ ...rules, sites });
     }));
@@ -267,22 +277,22 @@ $("addRule").onsubmit = e => {
   e.preventDefault();
   const f = e.target, v = f.host.value.trim();
   let host;
-  try { host = new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`).hostname.replace(/^www\./, ""); } catch { return fail(new Error("Не похоже на адрес сайта")); }
+  try { host = new URL(/^[a-z]+:\/\//i.test(v) ? v : `https://${v}`).hostname.replace(/^www\./, ""); } catch { return fail(new Error(tr("That does not look like a site address", "Не похоже на адрес сайта"))); }
   f.host.value = "";
   saveRules({ ...ext.rules, sites: { ...ext.rules.sites, [host]: f.mode.value } });
 };
 
-const when = t => t ? new Date(t * 1000).toLocaleString("ru", { dateStyle: "short", timeStyle: "short" }) : "";
+const when = t => t ? new Date(t * 1000).toLocaleString(document.documentElement.lang, { dateStyle: "short", timeStyle: "short" }) : "";
 function showWindows(w) {
   $("winRules").hidden = !w.supported;
   if (!w.supported) return;
   $("winNote").hidden = !w.managed && w.device !== false;
   $("winNote").textContent = w.managed
-    ? "Доступом управляет администратор компьютера, здесь его изменить нельзя."
-    : "Геолокация выключена на всём компьютере, поэтому остальные переключатели не действуют.";
+    ? tr("Access is managed by your administrator and cannot be changed here.", "Доступом управляет администратор компьютера, здесь его изменить нельзя.")
+    : tr("Location is off for the whole computer, so the other switches have no effect.", "Геолокация выключена на всём компьютере, поэтому остальные переключатели не действуют.");
   const box = (el, target, on) => {
     el.checked = !!on;
-    el.indeterminate = on === null; // Windows ещё не спрашивала
+    el.indeterminate = on === null; // Windows has not asked yet / Windows ещё не спрашивала
     el.disabled = w.managed || (w.device === false && target !== "device");
     el.onchange = async () => {
       $("error").textContent = "";
@@ -291,7 +301,7 @@ function showWindows(w) {
   };
   for (const el of document.querySelectorAll("[data-target]")) box(el, el.dataset.target, w[el.dataset.target]);
   $("appsBox").hidden = !w.apps.length;
-  $("appsBox").querySelector("summary").textContent = `Приложения по отдельности (${w.apps.filter(a => a.allow).length} из ${w.apps.length} разрешены)`;
+  $("appsBox").querySelector("summary").textContent = tr(`Individual apps (${w.apps.filter(a => a.allow).length} of ${w.apps.length} allowed)`, `Приложения по отдельности (${w.apps.filter(a => a.allow).length} из ${w.apps.length} разрешены)`);
   $("apps").replaceChildren(...w.apps.map(a => {
     const l = document.createElement("label"), i = document.createElement("input");
     l.className = "check"; i.type = "checkbox";
@@ -307,20 +317,32 @@ function showWindows(w) {
     return li;
   }));
 }
+// ---------- Firefox ----------
+async function loadFirefox() {
+  const f = await api("/api/firefox").catch(fail);
+  $("firefoxBox").hidden = !f?.profiles;
+  if (f) $("firefoxOn").checked = f.on;
+}
+$("firefoxOn").onchange = async e => {
+  await act("/api/firefox", { on: e.target.checked });
+  loadFirefox();
+};
+$("firefoxPlace").onchange = e => act("/api/firefox", { place: e.target.value });
+
 const loadWindows = () => api("/api/access").then(showWindows, fail);
 $("settings").onclick = () => api("/api/settings", {}).catch(fail);
-addEventListener("focus", loadWindows); // могли поменять в самих настройках Windows
+addEventListener("focus", loadWindows); addEventListener("focus", loadFirefox); // may have been changed in Windows Settings / могли поменять в самих настройках Windows
 
 async function sync() {
   try { ext = await extension({ type: "status" }, 1500); } catch { ext = null; }
   const old = ext && ext.version !== version;
   $("install").hidden = !!ext && !old;
-  if (old) $("installTitle").textContent = "Обновите расширение: нажмите ⟳ на его карточке";
+  if (old) $("installTitle").textContent = tr("Update the extension: press ⟳ on its card", "Обновите расширение: нажмите ⟳ на его карточке");
   if (ext) {
     $("all").checked = ext.all;
-    $("tabs").textContent = ext.count ? `Подмена включена, вкладок: ${ext.count}` : "Пока ни в одной вкладке.";
+    $("tabs").textContent = ext.count ? tr(`Override on, tabs: ${ext.count}`, `Подмена включена, вкладок: ${ext.count}`) : tr("Not in any tab yet.", "Пока ни в одной вкладке.");
   }
-  try { show(await api("/api/state")); showRules(old ? null : ext?.rules); } catch (e) { fail(e); $("power").textContent = "Нет связи"; $("power").disabled = true; }
+  try { show(await api("/api/state")); showRules(old ? null : ext?.rules); } catch (e) { fail(e); $("power").textContent = tr("No connection", "Нет связи"); $("power").disabled = true; }
 }
 
 $("open").onsubmit = async e => {
@@ -334,31 +356,37 @@ $("check").onclick = () => extension({ type: "open", url: `${location.origin}/ch
 $("all").onchange = e => extension({ type: "scope", all: e.target.checked }).then(sync, fail);
 for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () => {
   await navigator.clipboard.writeText($(b.dataset.copy).textContent);
-  b.textContent = "Скопировано";
+  b.textContent = tr("Copied", "Скопировано");
 };
 
 (async () => {
   recent();
   section();
-  const edge = navigator.userAgent.includes("Edg/"), chrome = !edge && /Chrome\//.test(navigator.userAgent);
-  if (edge) {
-    $("extPage").textContent = "edge://extensions";
-    $("loadText").textContent = "Загрузить распакованное";
-  }
-  $("installTitle").textContent = edge || chrome ? `Подключите расширение к ${edge ? "Edge" : "Chrome"}` : "Нужен Chrome или Edge";
-  $("steps").hidden = $("after").hidden = !(edge || chrome);
-  $("wrong").hidden = edge || chrome;
-  $("toChrome").hidden = chrome;
-  $("toEdge").hidden = edge;
-  $("toChrome").onclick = () => api("/api/chrome", {}).catch(fail);
-  $("toEdge").onclick = () => api("/api/edge", {}).catch(fail);
+  // Every Chromium browser has its own name for the extensions page.
+  // У каждого браузера на Chromium своё имя страницы расширений.
+  const ua = navigator.userAgent;
+  const [name, scheme] = ua.includes("Edg/") ? ["Edge", "edge"] : ua.includes("OPR/") ? ["Opera", "opera"]
+    : ua.includes("YaBrowser/") ? ["Yandex Browser", "browser"] : ua.includes("Vivaldi/") ? ["Vivaldi", "vivaldi"]
+    : navigator.brave ? ["Brave", "brave"] : ["Chrome", "chrome"];
+  const chromium = /Chrome\//.test(ua);
+  $("extPage").textContent = `${scheme}://extensions`;
+  $("installTitle").textContent = chromium ? tr(`Connect the extension to ${name}`, `Подключите расширение к ${name}`)
+    : tr("A Chromium browser is needed", "Нужен браузер на Chromium");
+  $("steps").hidden = $("after").hidden = !chromium;
+  $("wrong").hidden = chromium;
+  $("folder").onclick = () => api("/api/folder", {}).catch(fail);
+  $("lang").textContent = tr("Русский", "English");
+  $("lang").onclick = () => api("/api/lang", { id: isRu ? "en" : "ru" }).then(() => location.reload(), fail);
   try {
     const info = await api("/api/info");
     version = info.version;
     $("extPath").textContent = info.extension;
+    $("browsers").replaceChildren(...info.browsers.filter(b => b.engine === "chromium").map(b =>
+      button(b.name, tr(`Open the panel in ${b.name}`, `Открыть панель в ${b.name}`), () => api("/api/browser", { id: b.exe }).catch(fail))));
     $("ports").replaceChildren(...info.ports.map(p => new Option(p)));
   } catch (e) { fail(e); }
   loadWindows();
+  loadFirefox();
   for (;;) {
     await sync();
     await new Promise(r => setTimeout(r, 1000));
