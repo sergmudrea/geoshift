@@ -20,12 +20,12 @@ if (!isFrame && location.search === "?show") (async () => {
   const { profile: p, fix } = state.main;
   let bad = 0;
   const row = (ok, name, text) => {
-    const tr = table.insertRow();
-    const c = tr.insertCell();
+    const line = table.insertRow();
+    const c = line.insertCell();
     c.textContent = ok === null ? "—" : ok ? tr("Yes", "Да") : tr("No", "Нет");
     c.className = ok === null ? "" : ok ? "ok" : "bad";
-    tr.insertCell().textContent = name;
-    tr.insertCell().textContent = text;
+    line.insertCell().textContent = name;
+    line.insertCell().textContent = text;
     if (ok === false) bad++;
   };
   const r = await collect(false);

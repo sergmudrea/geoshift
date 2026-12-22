@@ -20,7 +20,7 @@ impl Override {
     pub fn new() -> Result<Self> {
         GeolocationProvider::new()
             .map(Override)
-            .context(s!("this Windows build has no GeolocationProvider API (a recent Windows 11 is needed)", s!("this Windows build has no GeolocationProvider API (a recent Windows 11 is needed)", "в этой сборке Windows нет API GeolocationProvider (нужна свежая Windows 11)")))
+            .context(s!("this Windows build has no GeolocationProvider API (a recent Windows 11 is needed)", "в этой сборке Windows нет API GeolocationProvider (нужна свежая Windows 11)"))
     }
 
     pub fn set(&self, f: &Fix) -> Result<()> {
@@ -28,7 +28,7 @@ impl Override {
         let status = self
             .0
             .SetOverridePosition(pos, PositionSource::Satellite, f.accuracy.max(1.0))
-            .context(s!("Windows rejected the override", s!("Windows rejected the override", "Windows отклонила подмену")))?;
+            .context(s!("Windows rejected the override", "Windows отклонила подмену"))?;
         match status {
             LocationOverrideStatus::Success => Ok(()),
             LocationOverrideStatus::AccessDenied => bail!("{}", s!(
