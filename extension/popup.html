@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { width: 280px; margin: 0; padding: 16px; font: 14px/1.45 system-ui, sans-serif; }
+  p { margin: 0 0 12px; overflow-wrap: anywhere; }
+  label { display: flex; gap: 10px; align-items: center; font-weight: 600; margin-bottom: 12px; }
+  input { width: 18px; height: 18px; accent-color: #0f7a64; }
+  #error { color: light-dark(#a3260f, #ff9c85); }
+  #error:empty { display: none; }
+  a { color: light-dark(#0f5c4d, #7fd6bf); }
+</style>
+<p id="place">Загрузка…</p>
+<label><input type="checkbox" id="on"> Подмена в этой вкладке</label>
+<p id="error" role="alert"></p>
+<a href="http://127.0.0.1:47800/" target="_blank">Открыть панель</a>
+<script src="popup.js"></script>
+</html>

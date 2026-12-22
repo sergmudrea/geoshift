@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>geoshift check</title>
+<body>
+<script>
+const region = `(() => {
+  const o = Intl.DateTimeFormat().resolvedOptions();
+  return { tz: o.timeZone, locale: o.locale, languages: [...navigator.languages],
+    winter: new Date(2026, 0, 15).getTimezoneOffset(), summer: new Date(2026, 6, 15).getTimezoneOffset() };
+})()`;
+const limit = (p, ms = 15000) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("timeout")), ms))])
+  .catch(e => ({ error: String(e.message || e) }));
+const geo = () => limit(new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
+  p => ok({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy }),
+  e => no(new Error(e.message)))));
+
+const isFrame = parent !== window;
+if (isFrame) {
+  geo().then(g => parent.postMessage({ geo: g, region: eval(region) }, "*"));
+}
+
+const frame = host => limit(new Promise(ok => {
+  const f = document.createElement("iframe");
+  f.allow = "geolocation";
+  f.src = `http://${host}:${location.port}${location.pathname}`;
+  addEventListener("message", e => e.source === f.contentWindow && ok(e.data));
+  document.body.append(f);
+}));
+const worker = () => limit(new Promise((ok, no) => {
+  const w = new Worker(URL.createObjectURL(new Blob([`postMessage(${region})`])));
+  w.onmessage = e => ok(e.data); w.onerror = e => no(new Error(e.message));
+}));
+const service = () => limit((async () => {
+  await navigator.serviceWorker.register("sw.js");
+  const reg = await navigator.serviceWorker.ready;
+  return new Promise(ok => {
+    navigator.serviceWorker.onmessage = e => { reg.unregister(); ok(e.data); };
+    navigator.serviceWorker.startMessages();
+    reg.active.postMessage("");
+  });
+})());
+
+window.collect = async withIp => {
+  const out = {
+    region: eval(region), geo: await geo(),
+    same: await frame("127.0.0.1"), cross: await frame("localhost"),
+    worker: await worker(), service: await service(),
+    webdriver: navigator.webdriver,
+    header: await (await fetch("lang")).text(),
+  };
+  if (withIp) out.ip = await limit(fetch("https://ipinfo.io/json").then(r => r.json()));
+  return out;
+};
+</script>

@@ -1,0 +1,39 @@
+[package]
+name = "geoshift"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Симулятор местоположения для тестирования: браузер, NMEA/GPX, системная геолокация Windows"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+ctrlc = { version = "3", features = ["termination"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+tiny_http = "0.12"
+tungstenite = "0.30"
+tzf-rs = "2"
+ureq = { version = "3", default-features = false, features = ["native-tls", "json"] }
+serialport = { version = "4", default-features = false }
+time = { version = "0.3", features = ["formatting", "macros"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+windows = { version = "0.62", features = [
+    "Devices_Geolocation",
+    "Devices_Geolocation_Provider",
+    "Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_Foundation",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

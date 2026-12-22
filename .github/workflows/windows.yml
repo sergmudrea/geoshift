@@ -1,0 +1,58 @@
+name: windows
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - run: cargo test --locked -- --include-ignored --nocapture --test-threads=1
+      - name: Проверка в настоящем Chrome
+        run: .\target\release\geoshift.exe check --lat 52.5032 --lon 13.33 --lang de-DE,de --seed 1
+      - name: Поиск адреса
+        continue-on-error: true
+        run: .\target\release\geoshift.exe resolve --country Germany --city Berlin --street "Kurfürstendamm" --section middle --seed 1
+      - name: Системный часовой пояс
+        run: |
+          $before = tzutil /g
+          $p = Start-Process .\target\release\geoshift.exe -PassThru -ArgumentList 'system --lat 35.66 --lon 139.7 --lang ja --seed 1 --set-timezone --timezone-only'
+          Start-Sleep 8
+          $during = tzutil /g
+          Stop-Process $p
+          .\target\release\geoshift.exe restore
+          $after = tzutil /g
+          "$before -> $during -> $after"
+          if ($during -ne 'Tokyo Standard Time' -or $after -ne $before) { exit 1 }
+      - name: Системная подмена (ожидаем отказ без токена)
+        continue-on-error: true
+        run: |
+          $p = Start-Process .\target\release\geoshift.exe -PassThru -NoNewWindow -ArgumentList 'system --lat 35.66 --lon 139.7 --lang ja --seed 1'
+          Start-Sleep 6
+          if (!$p.HasExited) { "Подмена принята"; Stop-Process $p }
+      - name: Панель и выключатели геолокации
+        run: |
+          $p = Start-Process .\target\release\geoshift.exe -PassThru -ArgumentList 'ui --no-open'
+          Start-Sleep 3
+          $u = 'http://127.0.0.1:47800'
+          $h = @{ Origin = $u }
+          function Post($path, $body) { Invoke-RestMethod "$u$path" -Method Post -Headers $h -ContentType 'application/json' -Body ($body | ConvertTo-Json) }
+          $a = Invoke-RestMethod "$u/api/access"
+          $a | ConvertTo-Json -Depth 5
+          if ($null -ne $a.device) {
+            $r = Post '/api/access' @{ target = 'device'; allow = !$a.device }
+            if ($r.device -eq $a.device) { throw 'главный выключатель не сработал' }
+            Post '/api/access' @{ target = 'device'; allow = $a.device } | Out-Null
+          }
+          $s = Post '/api/start' @{ place = @{ lat = 52.5; lon = 13.4; lang = 'de' } }
+          if ($s.main.profile.timezone -ne 'Europe/Berlin') { throw 'место не применилось' }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geoshift
+          path: target/release/geoshift.exe

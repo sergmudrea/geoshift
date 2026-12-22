@@ -1,0 +1,22 @@
+# geoshift batch scenarios.toml
+# Поля: name, country, city, street, district, section или house, lat + lon, timezone, lang
+
+[[scenario]]
+name = "Берлин, середина улицы"
+country = "Germany"
+city = "Berlin"
+street = "Kurfürstendamm"
+section = "middle"
+
+[[scenario]]
+name = "Бухарест, участок 20-40%"
+country = "Romania"
+city = "București"
+street = "Calea Victoriei"
+section = "20-40%"
+
+[[scenario]]
+name = "Токио по координатам"
+lat = 35.6595
+lon = 139.7005
+lang = "ja-JP,ja"

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geoshift</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Geoshift</h1>
+    <button type="button" id="power" class="badge" role="switch" aria-checked="false" disabled>Выключено</button>
+  </header>
+
+  <section id="install" class="notice" hidden>
+    <h2 id="installTitle">Подключите расширение</h2>
+    <p id="wrong" hidden>Подмена работает только в Chrome и Edge. Откройте панель там:</p>
+    <ol id="steps">
+      <li>Откройте <code id="extPage">chrome://extensions</code> <button type="button" class="link" data-copy="extPage">Копировать</button></li>
+      <li>Включите «Режим разработчика».</li>
+      <li>Нажмите «<span id="loadText">Загрузить распакованное расширение</span>» и укажите папку
+        <code id="extPath"></code>
+        <button type="button" class="link" data-copy="extPath">Копировать путь</button>
+      </li>
+    </ol>
+    <p id="after">Это нужно один раз. Панель обновится сама.</p>
+    <div class="buttons">
+      <button type="button" id="toChrome">Панель в Chrome</button>
+      <button type="button" id="toEdge">Панель в Edge</button>
+    </div>
+  </section>
+
+  <form id="form">
+    <div id="address">
+      <div class="row">
+        <label>Страна <input name="country" autocomplete="off" placeholder="Германия"></label>
+        <label>Город <input name="city" autocomplete="off" placeholder="Берлин"></label>
+      </div>
+      <label>Улица <input name="street" autocomplete="off" placeholder="Kurfürstendamm"></label>
+      <div class="row">
+        <label>Район <input name="district" autocomplete="off" placeholder="необязательно"></label>
+        <label>Дом <input name="house" autocomplete="off" placeholder="необязательно"></label>
+      </div>
+      <fieldset id="section">
+        <legend>Участок улицы</legend>
+        <div class="range">
+          <div class="bar"><i id="fill"></i></div>
+          <input type="range" id="from" min="0" max="100" value="0" aria-label="Начало участка, %">
+          <input type="range" id="to" min="0" max="100" value="100" aria-label="Конец участка, %">
+        </div>
+        <output id="sectionText">Вся улица</output>
+      </fieldset>
+    </div>
+    <div id="picked" hidden>
+      <span>Точка на карте: <b id="pickedText"></b></span>
+      <button type="button" class="link" id="unpick">Вернуться к адресу</button>
+    </div>
+
+    <div class="row three">
+      <label>Скорость, км/ч <input name="speed" type="number" min="0" max="1000" step="any" value="0"></label>
+      <label>Точность, м <input name="accuracy" type="number" min="0" max="10000" step="any" value="15"></label>
+      <label>Повтор (seed) <input name="seed" inputmode="numeric" pattern="[0-9]*" placeholder="случайно"></label>
+    </div>
+    <details>
+      <summary>Часовой пояс и язык</summary>
+      <div class="row">
+        <label>Пояс <input name="timezone" placeholder="по координатам"></label>
+        <label>Языки <input name="lang" placeholder="по стране"></label>
+      </div>
+    </details>
+    <p id="error" role="alert"></p>
+    <div class="buttons">
+      <button class="primary" id="apply">Применить место</button>
+    </div>
+  </form>
+
+  <section id="now" hidden>
+    <h2>Сейчас</h2>
+    <p id="label"></p>
+    <dl>
+      <dt>Координаты</dt><dd id="coords"></dd>
+      <dt>Пояс</dt><dd id="tz"></dd>
+      <dt>Языки</dt><dd id="langs"></dd>
+      <dt>Seed</dt><dd id="seed"></dd>
+    </dl>
+  </section>
+
+  <section id="places">
+    <h2>Сохранённые места</h2>
+    <form id="savePlace" class="inline">
+      <label>Название <input name="name" placeholder="Берлин, офис" autocomplete="off" required></label>
+      <button>Сохранить адрес из формы</button>
+    </form>
+    <ul class="rules" id="placeList"></ul>
+    <p class="muted">Сохранённое место можно назначить отдельному сайту или программе ниже.</p>
+  </section>
+
+  <section id="sites" hidden>
+    <h2>Где включить</h2>
+    <form id="open">
+      <label>Сайт для теста <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
+      <button>Открыть</button>
+    </form>
+    <label class="check"><input type="checkbox" id="all"> Во всех вкладках браузера</label>
+    <p id="tabs"></p>
+    <button type="button" id="check">Проверить подмену</button>
+    <p class="muted">IP-адрес не меняется: по нему сайт видит вашу настоящую страну.</p>
+  </section>
+
+  <section id="who">
+    <h2>Кто видит моё местоположение</h2>
+    <div id="siteRules" hidden>
+      <h3>Сайты в этом браузере</h3>
+      <ul class="rules" id="rules"></ul>
+      <form id="addRule" class="inline">
+        <label>Сайт <input name="host" placeholder="example.com" autocomplete="off" required></label>
+        <select name="mode" aria-label="Что видит сайт"></select>
+        <button>Добавить</button>
+      </form>
+      <label class="pair">Остальные сайты
+        <select id="others"><option value="ask">Как настроено в браузере</option><option value="block">Запретить</option></select>
+      </label>
+      <p class="muted">Когда подмена выключена, сайтам с назначенным местом доступ закрыт: настоящие координаты они не получат.</p>
+    </div>
+    <div>
+      <h3>Программы с поддержкой GPS</h3>
+      <form id="addFeed" class="inline">
+        <label>COM- или TCP-порт <input name="target" list="ports" placeholder="COM5 или 10110" autocomplete="off" required></label>
+        <datalist id="ports"></datalist>
+        <select name="place" aria-label="Место"></select>
+        <button>Добавить</button>
+      </form>
+      <ul class="rules" id="feeds"></ul>
+      <p class="muted">Каждой программе свой порт и своё место. В самой программе выберите GPS-приёмник (NMEA) на этом порту.</p>
+    </div>
+    <div id="winRules" hidden>
+      <h3>Программы Windows</h3>
+      <p id="winNote" class="note" hidden></p>
+      <label class="check"><input type="checkbox" data-target="device"> Геолокация на компьютере (нужны права администратора)</label>
+      <label class="check"><input type="checkbox" data-target="user"> Приложения могут узнавать расположение</label>
+      <label class="check"><input type="checkbox" data-target="desktop"> Классические программы тоже (Chrome, Edge и другие)</label>
+      <details id="appsBox"><summary></summary><div id="apps"></div></details>
+      <details id="recentBox"><summary>Какие классические программы запрашивали</summary><ul class="rules" id="asked"></ul></details>
+      <button type="button" class="link" id="settings">Открыть настройки Windows</button>
+      <p class="muted">Эти программы видят настоящее место. Windows не умеет давать каждой своё, поэтому здесь доступ только разрешается или запрещается.</p>
+    </div>
+  </section>
+
+  <section id="recent" hidden>
+    <h2>Недавние</h2>
+    <ul></ul>
+  </section>
+</main>
+<div id="map" aria-label="Карта"></div>
+<script src="leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+const $ = id => document.getElementById(id);
+const tab = chrome.tabs.query({ active: true, currentWindow: true }).then(t => t[0].id);
+
+async function call(message) {
+  const r = await chrome.runtime.sendMessage({ ...message, tabId: await tab });
+  $("error").textContent = r.error ?? "";
+  return r;
+}
+
+async function show() {
+  const s = await call({ type: "refresh" }).then(() => call({ type: "status" }));
+  $("place").textContent = s.active ? `${s.label} (${s.timezone})` : "Место не задано. Запустите geoshift.exe и примените место в панели.";
+  $("on").checked = s.on;
+  $("on").disabled = !s.active || s.all;
+}
+
+$("on").onchange = async e => {
+  const r = await call({ type: "toggle", on: e.target.checked });
+  if (r.error) e.target.checked = false;
+};
+show();

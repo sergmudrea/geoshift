@@ -1,0 +1,50 @@
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, "Segoe UI", sans-serif; max-width: 960px; margin: 32px auto; padding: 0 20px; }
+  iframe { display: none; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; }
+  td { padding: 7px 12px 7px 0; border-bottom: 1px solid light-dark(#d5dfda, #35443f); vertical-align: top; overflow-wrap: anywhere; }
+  .ok { color: light-dark(#0f6b4f, #6fcfb6); } .bad { color: light-dark(#a3260f, #ff9c85); font-weight: 600; }
+  button { font: inherit; padding: 8px 14px; }
+</style>
+<script>
+if (!isFrame && location.search === "?show") (async () => {
+  document.title = "Проверка Geoshift";
+  const h = document.createElement("h1"), table = document.createElement("table"), btn = document.createElement("button");
+  h.textContent = "Проверяю… Разрешите доступ к геолокации, если браузер спросит.";
+  btn.textContent = "Сверить страну по IP (запрос к ipinfo.io)";
+  document.body.append(h, table, btn);
+  const { profile: p, fix } = (await (await fetch("/api/state")).json()).main;
+  let bad = 0;
+  const row = (ok, name, text) => {
+    const tr = table.insertRow();
+    const c = tr.insertCell();
+    c.textContent = ok === null ? "—" : ok ? "Да" : "Нет";
+    c.className = ok === null ? "" : ok ? "ok" : "bad";
+    tr.insertCell().textContent = name;
+    tr.insertCell().textContent = text;
+    if (ok === false) bad++;
+  };
+  const r = await collect(false);
+  const canon = tz => new Intl.DateTimeFormat("en", { timeZone: tz }).resolvedOptions().timeZone;
+  const meters = g => Math.hypot(g.lat - fix.point.lat, (g.lon - fix.point.lon) * Math.cos(g.lat * Math.PI / 180)) * 111195;
+  // Пока идёт проверка, точка успевает сдвинуться.
+  const allowed = 3 * fix.accuracy + 15 * fix.speed_ms + 5;
+  for (const [n, g] of [["страница", r.geo], ["фрейм", r.same.geo], ["чужой фрейм", r.cross.geo]])
+    row(!!g && !g.error && meters(g) < allowed, `Координаты: ${n}`, !g || g.error ? `нет данных: ${g?.error ?? "timeout"}` : `${g.lat.toFixed(6)}, ${g.lon.toFixed(6)}`);
+  const lang = p.languages[0], short = s => s?.split("-")[0];
+  for (const [n, v] of [["страница", r.region], ["фрейм", r.same.region], ["чужой фрейм", r.cross.region], ["worker", r.worker], ["service worker", r.service]]) {
+    row(!!v?.tz && canon(v.tz) === canon(p.timezone) && v.winter === r.region.winter && v.summer === r.region.summer, `Часовой пояс: ${n}`, v?.tz ?? "нет данных");
+    row(v?.languages?.[0] === lang && short(v.locale) === short(lang), `Язык: ${n}`, v?.languages ? `${v.languages.join(", ")} / Intl ${v.locale}` : "нет данных");
+  }
+  row(r.header.startsWith(lang), "Заголовок Accept-Language", r.header);
+  const done = () => { h.textContent = bad ? `Не сошлось: ${bad}` : "Всё сошлось"; document.body.dataset.done = bad; };
+  done();
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const ip = await limit(fetch("https://ipinfo.io/json").then(x => x.json()));
+    row(ip.country && p.country_code ? ip.country === p.country_code : ip.country ? null : false, "Страна по IP", ip.country ? `${ip.country}, ${ip.city} (${ip.org})` : `не удалось узнать: ${ip.error}`);
+    done();
+  };
+})();
+</script>
