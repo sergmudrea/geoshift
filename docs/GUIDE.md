@@ -46,6 +46,9 @@ The parts are:
 | Different places for different sites | saved places and **Sites in this browser** |
 | Two accounts of one service in two countries at once | two capsules |
 | An installed Windows program with a false location | **Virtual GPS** |
+| A different place for each installed Windows program | **The place follows the active window** |
+| A different place for each Linux program, all at once | a **Linux program** capsule |
+| A different place for each app on an Android phone | **The place follows the open app** in the Android app |
 | An Android app with its own place | an Android emulator capsule |
 | A whole Android phone in another place | the Geoshift app for Android |
 | Software that reads a GPS receiver | **Programs with GPS support** |
@@ -114,8 +117,8 @@ A capsule is an app running apart from everything else, with its own storage. It
 | Control | What it does | Why |
 |---|---|---|
 | **App name** | your label | |
-| **Type** | **Web app**, **Android emulator**, **iOS Simulator** or **Connected iPhone** | each runs differently, see below |
-| **App address** or **Device** | the site address, or a device from the list. Emulators and devices must already be running or connected | |
+| **Type** | **Web app**, **Android emulator**, **iOS Simulator**, **Connected iPhone** or, on Linux, **Linux program** | each runs differently, see below |
+| **App address**, **Device** or **Command** | the site address, a device from the list, or the command that starts a Linux program; programs from your menu are suggested. Emulators and devices must already be running or connected | |
 | **Place** | current or saved. It can be changed while the capsule runs | |
 | **Proxy** | web apps only: all traffic of this capsule goes through it | place and IP then agree. A proxy with a password does not work here; use a separate IP for that |
 | **Create capsule** | adds it to the list, does not start it | |
@@ -130,6 +133,14 @@ What each type changes:
 | Android emulator | yes, for the whole emulator | set in the emulator | Android Studio (`adb`) |
 | iOS Simulator | yes, for the whole simulator | set in the simulator | a Mac with Xcode |
 | Connected iPhone | yes, for the whole phone | set on the phone | `pymobiledevice3`, Developer Mode, iOS 17 or later |
+
+| Linux program | yes, if the program asks GeoClue | time zone only | the package `dbus-daemon` (`dbus` on Arch) |
+
+**How a Linux program gets its own place.** Geoshift starts it with a private location service that answers in the same way as the system one. Several programs can be in several places at the same moment, and the place can change while they run. The status shows whether the program has asked for the location. Keep in mind:
+
+- the program must be started from Geoshift; close its other windows first, or the new window joins the old process;
+- other system services, such as the network manager, are not visible to it, and some programs then show themselves as offline;
+- Flatpak and Snap programs ask for the location in another way and are not covered. Neither are programs that find you by IP or Wi-Fi themselves.
 
 ## A separate IP for each program
 
@@ -209,7 +220,20 @@ Only coordinates change here. Time zone and language stay real.
 |---|---|---|
 | **Give the current place to every program that asks Windows** | installs a small driver that acts as a GPS receiver | the only way here to reach ordinary installed programs. Turning it off removes the driver and its certificate |
 
-Needs 64-bit Windows 11. The place is the same for all programs. While the override is off, Windows may give out the real location. Details of the signature are in the [README](../README.md#virtual-gps-for-all-of-windows).
+Needs 64-bit Windows 11. By default the place is the same for all programs; the next section changes that. While the override is off, Windows may give out the real location. Details of the signature are in the [README](../README.md#virtual-gps-for-all-of-windows).
+
+### The place follows the active window
+
+Each installed program gets its own place, and Windows switches to it when you switch windows. Needs virtual GPS turned on.
+
+| Control | What it does | Why |
+|---|---|---|
+| **Program**, place list, **Add** | a rule: a file name (`maps.exe`) or a full path, and a place. Open programs are suggested | a full path wins over a name |
+| list in the rule | changes the place at any time | |
+| **active** | marks the rule in force now | shows that the program was recognised |
+| **Remove** | deletes the rule. Deleting a saved place deletes its rules too | |
+
+When a program that is not listed is in front, Windows gets the current place. Two limits follow from the way Windows works: it does not tell the driver which program asks. So **a program in the background sees the place of the active window**, and right after switching a program may briefly show the previous place. If the places must differ at the same moment, use capsules.
 
 ### Windows programs
 
@@ -233,6 +257,8 @@ The extension's button in the browser toolbar shows the place of the open tab. *
 ## Phones
 
 **Android.** The app sets the place for the whole phone. Search for an address or tap the map, set speed and accuracy, then start. The notification has a **Stop** button. Choose Geoshift under **Select mock location app** in Developer options first. Apps can see that the location is simulated.
+
+**The place follows the open app** (Android). Save places, choose an app and a place, press **Add app**. While that app is on the screen, the phone is at its place; otherwise at the main one. Android will ask you to give Geoshift usage access, which tells it which app is open; this stays on the phone. As on Windows, apps in the background see the place of the open one.
 
 **iOS.** The app is a browser with its own place: choose a point, enter a site address, open it. Apple does not let one app change the location of others. To change it for a whole iPhone, use the **Connected iPhone** capsule.
 

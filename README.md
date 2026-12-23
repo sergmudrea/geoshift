@@ -58,6 +58,9 @@ For Firefox the panel writes two settings to `user.js`, pointing its location se
 | A program with GPS support | its own place through its own COM or TCP port (NMEA) |
 | An app with a web or Android version | its own place in a capsule |
 | Any program on Windows, macOS or Linux | its own IP address through a proxy or WireGuard |
+| An installed Windows program | its own place while its window is active |
+| An installed Linux program that asks GeoClue | its own place, several programs at once |
+| An Android app | its own place while it is on the screen |
 | All programs that ask Windows | the current place, through the virtual GPS driver |
 | A Windows app | allow or block access to the real location |
 | The whole computer | location on or off (Windows asks for administrator confirmation) |
@@ -93,7 +96,7 @@ Windows requires a trusted signature. The installer makes a certificate that exi
 ## Limits
 
 - **The IP address** changes only for programs and capsules that you give a proxy or WireGuard server.
-- **The virtual GPS place is the same for all Windows programs.** For a separate place, run the app's web or Android version in a capsule.
+- **Windows has one location at a time.** It can follow the active window, but programs in the background see the same place. For different places at the same moment, run web or Android versions in capsules.
 - **Classic programs** are allowed or blocked all together.
 - **The first request** to a site opened from a link or the address bar may carry your usual language. The panel's **Open** button avoids this.
 - Device fingerprint, account history and IP reputation are not masked.
@@ -186,6 +189,9 @@ Address search uses the public Nominatim server, at most one request per second;
 | Отдельной программе с поддержкой GPS | своё место через свой COM- или TCP-порт (NMEA) |
 | Приложению с веб- или Android-версией | своё место в капсуле |
 | Любой программе в Windows, macOS, Linux | свой IP-адрес через прокси или WireGuard |
+| Установленной программе Windows | своё место, пока её окно активно |
+| Установленной программе Linux, которая спрашивает GeoClue | своё место, несколько программ одновременно |
+| Приложению Android | своё место, пока оно на экране |
 | Всем программам, которые спрашивают место у Windows | текущее место через драйвер виртуального GPS |
 | Приложению Windows | разрешить или запретить доступ к настоящему месту |
 | Всему компьютеру | включить или выключить геолокацию (подтверждение администратора) |
@@ -221,7 +227,7 @@ Windows требует доверенную подпись. Установщик
 ### Ограничения
 
 - **IP-адрес** меняется только у программ и капсул, которым вы назначили прокси или сервер WireGuard.
-- **Место из виртуального GPS одно на все программы Windows.** Чтобы дать отдельное, запустите веб- или Android-версию приложения в капсуле.
+- **У Windows в каждый момент одно место.** Оно может следовать за активным окном, но программы в фоне видят его же. Чтобы разные места действовали одновременно, запускайте веб- или Android-версии в капсулах.
 - **Классические программы** Windows разрешает или запрещает все сразу. Некоторые определяют место в обход этой настройки, например по IP.
 - **Первый запрос к сайту,** открытому по ссылке или из адресной строки, может уйти с вашим обычным языком. Геолокация и пояс к загрузке страницы уже подменены, язык исправится после обновления. Кнопка «Открыть» в панели лишена этой проблемы.
 - Отпечаток устройства, история аккаунта и репутация IP не маскируются, антифрод на них опирается.
