@@ -179,9 +179,14 @@ jobs:
           post() { curl -sf -H "Origin: $u" -d "$2" "$u$1"; }
           curl -sS "$u/api/devices/simulator" > /tmp/devices; cat /tmp/devices; grep -q "$id" /tmp/devices
           c=$(post /api/capsules "{\"name\":\"sim\",\"kind\":\"simulator\",\"target\":\"$id\",\"place\":\"main\"}" | jq -r '.capsules[0].id')
-          post /api/capsules/start "{\"id\":\"$c\"}" >/dev/null; sleep 5
-          curl -sS "$u/api/state" | jq -c '.capsules' | tee /tmp/capsules
-          jq -e '.[0] | (.running and .status == "running")' /tmp/capsules
+          post /api/capsules/start "{\"id\":\"$c\"}" >/dev/null
+          ok=
+          for i in $(seq 60); do
+            curl -sS "$u/api/state" | jq -c '.capsules' > /tmp/capsules
+            if jq -e '.[0] | (.running and .status == "running")' /tmp/capsules >/dev/null; then ok=1; break; fi
+            sleep 1
+          done
+          cat /tmp/capsules; [ -n "$ok" ]
           GEOSHIFT_LANG=en post /api/quit '{}'
       - if: env.UPLOAD == 'true'
         run: gh release upload "v$VERSION" dist/*.zip --clobber
