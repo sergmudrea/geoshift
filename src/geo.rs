@@ -480,7 +480,7 @@ mod tests {
         let s = suggestion(&road).unwrap();
         assert_eq!((s.place.street.as_deref(), s.place.district.as_deref(), s.place.lat), (Some("Calea Victoriei"), Some("Sector 1"), None));
         let g = Geocoder { base: "http://127.0.0.1:9".into(), cache: None };
-        assert_eq!(g.suggest("44.3866, 26.1096").unwrap()[0].place.lon, Some(26.1096));
+        assert_eq!(g.suggest("44.4361, 26.1027").unwrap()[0].place.lon, Some(26.1027));
         assert!(g.suggest("  ").is_err());
     }
 
