@@ -27,7 +27,7 @@ final class GeoshiftTests: XCTestCase {
 
     func testPanelLoads() async throws {
         let web = PanelView(model: Model()).page
-        for name in ["leaflet.css", "style.css", "leaflet.js", "app.js"] { XCTAssertFalse(web.contains("\"\(name)\""), name) }
+        for tag in ["<script src=", "rel=\"stylesheet\""] { XCTAssertFalse(web.contains(tag), tag) }
     }
 }
 

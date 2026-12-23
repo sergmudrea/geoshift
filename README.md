@@ -2,12 +2,35 @@
 
 [Русская версия ниже](#по-русски)
 
-A location simulator for testing on Windows, written in Rust. Set a place by country, city, street and street section, or click the map. Time zone and language follow the place.
+A location simulator for testing on Windows, Linux, FreeBSD, macOS, Android and iOS. The desktop program is written in Rust. Set a place by country, city, street and street section, or click the map. Time zone and language follow the place.
+
+## Systems
+
+| System | What you get | File |
+|---|---|---|
+| Windows 10, 11 | panel, browsers, capsules, GPS feeds, access rules | `geoshift.exe` in the zip |
+| Debian, Ubuntu | the same without Windows access rules, plus system location | `.deb` |
+| Fedora | same | `.rpm` |
+| Arch | same | `.pkg.tar.zst` |
+| FreeBSD | panel, browsers, capsules, GPS feeds | `.pkg` |
+| macOS 11+ | panel, browsers, capsules, iOS Simulator, connected iPhone | `Geoshift-…-macos.zip` |
+| Android 8+ | an app that sets the location of the whole phone | `.apk` |
+| iOS 16+ | an app with a built-in browser that has its own place | unsigned `.ipa` |
+
+**Linux.** `sudo geoshift system --panel` gives the panel's current place to every program that asks GeoClue (2.7 or later); Ctrl+C restores the previous state. The extension is in `~/geoshift-extension`. For virtual GPS over a serial port, make a pair with `socat -d -d pty,raw,echo=0 pty,raw,echo=0` and enter one of the `/dev/pts/…` names. gpsd can read the TCP feed: `gpsd -N tcp://127.0.0.1:10110`.
+
+**macOS.** The app is not notarized: the first time, open it from System Settings > Privacy & Security > Open Anyway. It runs without a window; use **Quit** in the panel to close it. macOS has no way to set the location of the whole Mac.
+
+**Android.** Turn on Developer options, open **Select mock location app** and choose Geoshift. The place then applies to all apps, and works with the screen off. Android marks such a location as simulated, and apps can see that. The APK is signed with a test key.
+
+**iOS.** Apple does not let an app change the location for other apps, so there are two ways:
+- the Geoshift app opens sites in its own browser with the chosen place. Sign the `.ipa` with your Apple ID, for example through Xcode or Sideloadly;
+- a computer can set the location of the **whole iPhone** through Apple's developer service. Turn on Developer Mode on the iPhone, connect it, run `pip install pymobiledevice3`, `pymobiledevice3 mounter auto-mount` and `sudo pymobiledevice3 remote tunneld`, then create a **Connected iPhone** capsule. iOS 17 or later.
 
 ## Getting started
 
-1. Unpack the archive and start `geoshift.exe`. The panel opens at `http://127.0.0.1:47800/`. Keep the program window open. The **Русский / English** link at the top switches the language.
-2. Connect the extension once. Open your browser's extensions page (`chrome://extensions`, `edge://extensions` and so on), turn on developer mode, press **Load unpacked** and choose the **`extension`** folder next to `geoshift.exe`, not the program folder itself.
+1. Install or unpack Geoshift and start it. The panel opens at `http://127.0.0.1:47800/`. Keep the program window open. The **Русский / English** link at the top switches the language.
+2. Connect the extension once. Open your browser's extensions page (`chrome://extensions`, `edge://extensions` and so on), turn on developer mode, press **Load unpacked** and choose the **`extension`** folder: next to `geoshift.exe` on Windows, `geoshift-extension` in your home folder elsewhere. The panel shows the exact path.
 3. Set a place, press **Apply place**, then open a site to test.
 
 ## Browsers
@@ -40,6 +63,7 @@ The switch at the top right turns everything off. Sites with an assigned place a
 A capsule runs one app in isolation, and any number of capsules can run at once.
 
 - **Web app.** Its own window without tabs, with a separate profile, sign-in, place, time zone, language and optional proxy. The site loses access to location as soon as Geoshift closes, so it never gets the real one. Needs a Chromium-based browser.
+- **iOS Simulator** on a Mac and a **connected iPhone** each get their own place too.
 - **Android app.** Each running Android Studio emulator gets its own place through the emulator's `geo fix` command. Install the app in the emulator. Time zone and language are set in the emulator itself.
 
 The place can be changed while a capsule runs. A new language applies after the capsule is restarted.
@@ -74,7 +98,9 @@ cargo test
 cargo test -- --ignored   # needs Chrome; briefly changes and restores a Windows location setting
 ```
 
-Needs Rust 1.85 or later. `src/` is the program and local server, which listens only on `127.0.0.1` and rejects commands from other sites. `extension/` is the browser extension, `ui/` is the panel. Settings and cache are in `%LOCALAPPDATA%\geoshift`.
+Needs Rust 1.85 or later. `src/` is the program and local server, which listens only on `127.0.0.1` and rejects commands from other sites. `extension/` is the browser extension, `ui/` is the panel. `mobile/` holds the Android and iOS apps, `packaging/` the packages. Settings and cache are in `%LOCALAPPDATA%\geoshift`, `~/.local/share/geoshift` or `~/Library/Application Support/geoshift`.
+
+Android: `gradle -p mobile/android assembleDebug`. iOS: `cd mobile/ios && xcodegen`, then open the project in Xcode.
 
 Address search uses the public Nominatim server, at most one request per second; set your own with `geoshift ui --geocoder https://...`. Address and map data © OpenStreetMap contributors, ODbL. The map uses Leaflet (`ui/leaflet/leaflet-LICENSE`).
 
@@ -82,12 +108,35 @@ Address search uses the public Nominatim server, at most one request per second;
 
 # По-русски
 
-Симулятор местоположения для тестирования под Windows, написан на Rust. Место задаётся страной, городом, улицей и участком улицы или щелчком по карте. Под него подстраиваются часовой пояс и язык.
+Симулятор местоположения для тестирования в Windows, Linux, FreeBSD, macOS, Android и iOS. Настольная программа написана на Rust. Место задаётся страной, городом, улицей и участком улицы или щелчком по карте. Под него подстраиваются часовой пояс и язык.
+
+### Системы
+
+| Система | Что есть | Файл |
+|---|---|---|
+| Windows 10, 11 | панель, браузеры, капсулы, GPS-потоки, правила доступа | `geoshift.exe` в архиве |
+| Debian, Ubuntu | то же без правил доступа Windows, плюс системное место | `.deb` |
+| Fedora | то же | `.rpm` |
+| Arch | то же | `.pkg.tar.zst` |
+| FreeBSD | панель, браузеры, капсулы, GPS-потоки | `.pkg` |
+| macOS 11+ | панель, браузеры, капсулы, iOS Simulator, подключённый iPhone | `Geoshift-…-macos.zip` |
+| Android 8+ | приложение, которое задаёт место всему телефону | `.apk` |
+| iOS 16+ | приложение со своим браузером и своим местом в нём | неподписанный `.ipa` |
+
+**Linux.** `sudo geoshift system --panel` передаёт текущее место из панели всем программам, которые спрашивают GeoClue (версия 2.7 и новее). Ctrl+C возвращает прежнее состояние. Расширение лежит в `~/geoshift-extension`. Для виртуального GPS через порт создайте пару `socat -d -d pty,raw,echo=0 pty,raw,echo=0` и укажите одно из имён `/dev/pts/…`. gpsd читает TCP-поток: `gpsd -N tcp://127.0.0.1:10110`.
+
+**macOS.** Приложение не заверено Apple: в первый раз откройте его через «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть». Оно работает без окна, закрывается кнопкой «Закрыть программу» в панели. Задать место всему Mac система не позволяет.
+
+**Android.** Включите режим разработчика, откройте «Выбрать приложение для фиктивных местоположений» и укажите Geoshift. Место получат все приложения, в том числе при выключенном экране. Android помечает такое место как заданное, и приложения могут это узнать. APK подписан тестовым ключом.
+
+**iOS.** Apple не даёт приложению менять место для других, поэтому есть два способа:
+- приложение Geoshift открывает сайты в своём браузере с выбранным местом. Подпишите `.ipa` своим Apple ID, например через Xcode или Sideloadly;
+- компьютер задаёт место **всему iPhone** через службу Apple для разработчиков. Включите на iPhone режим разработчика, подключите его, выполните `pip install pymobiledevice3`, `pymobiledevice3 mounter auto-mount` и `sudo pymobiledevice3 remote tunneld`, затем создайте капсулу «Подключённый iPhone». Нужна iOS 17 или новее.
 
 ### Запуск
 
-1. Запустите `geoshift.exe`. В браузере откроется панель `http://127.0.0.1:47800/`. Окно программы не закрывайте. Ссылка **Русский / English** вверху меняет язык.
-2. Один раз подключите расширение. Откройте страницу расширений браузера (`chrome://extensions`, `edge://extensions` и так далее), включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку **`extension`** рядом с `geoshift.exe`, а не папку самой программы.
+1. Установите или распакуйте Geoshift и запустите. В браузере откроется панель `http://127.0.0.1:47800/`. Окно программы не закрывайте. Ссылка **Русский / English** вверху меняет язык.
+2. Один раз подключите расширение. Откройте страницу расширений браузера (`chrome://extensions`, `edge://extensions` и так далее), включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку **`extension`** — в Windows рядом с `geoshift.exe`, в остальных системах `geoshift-extension` в домашней папке. Точный путь показывает панель.
 3. Задайте место, нажмите «Применить место», затем откройте сайт для теста.
 
 ### Браузеры
@@ -120,6 +169,7 @@ Address search uses the public Nominatim server, at most one request per second;
 Капсула запускает одно приложение отдельно от остальных, одновременно может работать сколько угодно капсул.
 
 - **Веб-приложение.** Своё окно без вкладок с отдельным профилем, входом в аккаунт, местом, поясом, языком и при желании прокси. Как только Geoshift закрыт, сайт теряет доступ к геолокации и настоящего места не получает. Нужен браузер на Chromium.
+- **iOS Simulator** на Mac и **подключённый iPhone** тоже получают своё место.
 - **Android-приложение.** Каждый запущенный эмулятор Android Studio получает своё место штатной командой `geo fix`. Приложение ставится в эмулятор. Пояс и язык задаются в самом эмуляторе.
 
 Место можно менять на ходу. Новый язык применится после перезапуска капсулы.

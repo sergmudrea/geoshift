@@ -118,11 +118,12 @@ jobs:
           KEEP=1 sh .github/smoke.sh dist/Geoshift.app/Contents/MacOS/geoshift
           u=http://127.0.0.1:47800
           post() { curl -sf -H "Origin: $u" -d "$2" "$u$1"; }
-          curl -sf "$u/api/devices/simulator" | tee /dev/stderr | grep -q "$id"
+          curl -sS "$u/api/devices/simulator" > /tmp/devices; cat /tmp/devices; grep -q "$id" /tmp/devices
           c=$(post /api/capsules "{\"name\":\"sim\",\"kind\":\"simulator\",\"target\":\"$id\",\"place\":\"main\"}" | jq -r '.capsules[0].id')
           post /api/capsules/start "{\"id\":\"$c\"}" >/dev/null; sleep 5
-          curl -sf "$u/api/state" | jq -e '.capsules[0] | (.running and (.status == "running"))'
-          post /api/quit '{}'
+          curl -sS "$u/api/state" | jq -c '.capsules' | tee /tmp/capsules
+          jq -e '.[0] | (.running and .status == "running")' /tmp/capsules
+          GEOSHIFT_LANG=en post /api/quit '{}'
       - if: env.UPLOAD == 'true'
         run: gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
 
