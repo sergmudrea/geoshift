@@ -31,6 +31,7 @@ jobs:
       - name: Official sing-box, checksum compared with the one GitHub publishes
         run: |
           mkdir kit engine && cd engine
+          gh() { for n in 1 2 3; do command gh "$@" > /tmp/gh && { cat /tmp/gh; return; }; sleep 10; done; return 1; }   # the network sometimes breaks / сеть иногда рвётся
           at=latest
           if [ "${{ matrix.engine }}" != latest ]; then
             at=tags/$(gh api --paginate repos/SagerNet/sing-box/releases --jq '.[] | select(.prerelease | not) | .tag_name | select(startswith("v${{ matrix.engine }}."))' | sort -V | tail -1)
