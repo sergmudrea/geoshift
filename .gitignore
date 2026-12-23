@@ -10,3 +10,7 @@ build/
 mobile/ios/Sources/Info.plist
 *.apk
 *.ipa
+/driver/gps
+/driver/src/packages
+/driver/src/bin
+/driver/src/obj

@@ -1,0 +1,49 @@
+name: driver
+on:
+  push:
+    branches: [main, "release/**"]
+    paths: ["driver/**", ".github/workflows/driver.yml"]
+  pull_request:
+    paths: ["driver/**"]
+permissions:
+  contents: read
+jobs:
+  gps:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build
+        working-directory: driver/src
+        run: |
+          nuget restore packages.config -PackagesDirectory packages
+          msbuild GeoshiftGps.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:m
+          Get-ChildItem bin -Recurse -File | Select-Object FullName, Length
+          New-Item -ItemType Directory ..\gps | Out-Null
+          foreach ($n in 'GeoshiftGps.dll', 'GeoshiftGps.inf', 'GeoshiftGps.cat') { Copy-Item (Get-ChildItem bin -Recurse -Filter $n | Select-Object -First 1).FullName ..\gps }
+      - name: Install and read the location from Windows
+        shell: powershell
+        run: |
+          $store = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location'
+          foreach ($k in "HKLM:\$store", "HKCU:\$store", "HKCU:\$store\NonPackaged") { New-Item $k -Force | Out-Null; Set-ItemProperty $k Value Allow }
+          $dir = "$env:ProgramData\Geoshift"; New-Item -ItemType Directory -Force $dir | Out-Null
+          & .\driver\geoshift-gps.ps1 install
+          Start-Sleep 5
+          "status: $(& .\driver\geoshift-gps.ps1 status)"
+          Get-Service lfsvc | Format-Table
+          Add-Type -AssemblyName System.Device
+          $w = New-Object System.Device.Location.GeoCoordinateWatcher 'High'
+          $w.Start()
+          $found = $false
+          foreach ($i in 1..60) {
+            Set-Content "$dir\position.txt" '35.6595 139.7005 15'
+            Start-Sleep 1
+            $at = $w.Position.Location
+            if (!$at.IsUnknown -and [math]::Abs($at.Latitude - 35.6595) -lt 0.001 -and [math]::Abs($at.Longitude - 139.7005) -lt 0.001) { $found = $true; break }
+          }
+          "Windows says: $($w.Status) $($w.Permission) $($w.Position.Location)"
+          & .\driver\geoshift-gps.ps1 remove
+          "status: $(& .\driver\geoshift-gps.ps1 status)"
+          if (Get-ChildItem Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPublisher | Where-Object Subject -like '*Geoshift*') { throw 'certificate left behind' }
+          if (!$found) { throw 'Windows did not report the place' }

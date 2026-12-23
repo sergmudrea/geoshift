@@ -1,0 +1,60 @@
+;
+; GeoshiftGps.inf
+;
+
+[Version]
+Signature="$Windows NT$"
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
+Provider=%ManufacturerName%
+CatalogFile=GeoshiftGps.cat
+DriverVer=12/23/2026,0.6.0.0
+PnpLockdown=1
+
+[Manufacturer]
+%ManufacturerName%=Standard,NT$ARCH$.10.0...22000
+
+[Standard.NT$ARCH$.10.0...22000]
+%DeviceName%=MyDevice_Install, Root\GeoshiftGps
+
+[SourceDisksFiles]
+GeoshiftGps.dll=1
+
+[SourceDisksNames]
+1=%DiskName%
+
+; =================== UMDF Device ==================================
+
+[MyDevice_Install.NT]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT
+CopyFiles=UMDriverCopy
+
+[MyDevice_Install.NT.HW]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.HW
+
+[MyDevice_Install.NT.Services]
+Include=WUDFRD.inf
+Needs=WUDFRD.NT.Services
+
+[MyDevice_Install.NT.Wdf]
+UmdfService=GeoshiftGps,GeoshiftGps_Install
+UmdfServiceOrder=GeoshiftGps
+
+[GeoshiftGps_Install]
+UmdfLibraryVersion=$UMDFVERSION$ 
+ServiceBinary=%13%\GeoshiftGps.dll
+
+[DestinationDirs]
+UMDriverCopy=13 ; copy to store
+
+[UMDriverCopy]
+GeoshiftGps.dll
+
+; =================== Generic ==================================
+
+[Strings]
+ManufacturerName="Geoshift"
+DiskName="GeoshiftGps Installation Disk"
+DeviceName="Geoshift virtual GPS"
