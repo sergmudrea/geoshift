@@ -80,9 +80,9 @@ try {
     $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $subject -CertStoreLocation Cert:\LocalMachine\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(10)
     try {
         $public = Join-Path $work 'geoshift.cer'
-        Export-Certificate $cert $public | Out-Null
-        foreach ($s in $stores) { Import-Certificate $public -CertStoreLocation $s | Out-Null }
-        $signed = Set-AuthenticodeSignature "$work\GeoshiftGps.cat" $cert -HashAlgorithm SHA256
+        Export-Certificate -Cert $cert -FilePath $public | Out-Null
+        foreach ($s in $stores) { Import-Certificate -FilePath $public -CertStoreLocation $s | Out-Null }
+        $signed = Set-AuthenticodeSignature -FilePath "$work\GeoshiftGps.cat" -Certificate $cert -HashAlgorithm SHA256
         if ($signed.Status -ne 'Valid') { throw "Signature: $($signed.StatusMessage)" }
     } finally { Remove-Item "Cert:\LocalMachine\My\$($cert.Thumbprint)" -DeleteKey }
     [GeoshiftDevice]::Create($hardwareId)
