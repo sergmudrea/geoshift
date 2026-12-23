@@ -17,7 +17,11 @@ final class GeoshiftTests: XCTestCase {
     func testPageSeesThePlace() async throws {
         let web = Browser.make(try XCTUnwrap(Site(message: message("https://example.com"))))
         web.loadHTMLString("<h1>test</h1>", baseURL: URL(string: "https://example.com"))
-        for _ in 0..<100 where web.isLoading { try await Task.sleep(nanoseconds: 100_000_000) }
+        // Loading starts a moment later, so wait for the page itself. / Загрузка начинается не сразу, ждём саму страницу.
+        for _ in 0..<300 {
+            if web.url?.host == "example.com", !web.isLoading { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
         let code = "return await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(p => ok([p.coords.latitude, p.coords.longitude]), no))"
         let result = try await web.callAsyncJavaScript(code, contentWorld: .page) as? [Double]
         let point = try XCTUnwrap(result)
