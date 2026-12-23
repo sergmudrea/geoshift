@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   gps:
-    runs-on: windows-2022
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -18,7 +18,8 @@ jobs:
         working-directory: driver/src
         run: |
           nuget restore packages.config -PackagesDirectory packages
-          msbuild GeoshiftGps.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:m
+          nuget list Microsoft.Windows.WDK.x64 -AllVersions -Source nuget.org | Select-Object -Last 12
+          msbuild GeoshiftGps.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:m; if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem bin -Recurse -File | Select-Object FullName, Length
           New-Item -ItemType Directory ..\gps | Out-Null
           foreach ($n in 'GeoshiftGps.dll', 'GeoshiftGps.inf', 'GeoshiftGps.cat') { Copy-Item (Get-ChildItem bin -Recurse -Filter $n | Select-Object -First 1).FullName ..\gps }
