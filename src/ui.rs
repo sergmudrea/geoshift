@@ -4,7 +4,7 @@
 use crate::{
     browser, capsule, check, data_dir,
     geo::{Geocoder, Place, Point},
-    lang, mozilla, nmea,
+    lang, mozilla, nmea, route,
     profile::Profile,
     track::{Fix, Rng, Track},
     STOP,
@@ -98,6 +98,13 @@ mod access {
     pub fn write(_: &str, _: bool) -> anyhow::Result<()> {
         anyhow::bail!("{}", s!("works only on Windows", "работает только в Windows"))
     }
+    pub fn gps_state() -> serde_json::Value {
+        serde_json::json!({"available": false, "installed": false})
+    }
+    pub fn gps_set(_: bool) -> anyhow::Result<()> {
+        anyhow::bail!("{}", s!("works only on Windows", "работает только в Windows"))
+    }
+    pub fn gps_write(_: Option<crate::track::Fix>) {}
     pub fn write_device(_: bool) -> anyhow::Result<()> {
         anyhow::bail!("{}", s!("works only on Windows", "работает только в Windows"))
     }
@@ -179,6 +186,7 @@ struct Config {
     lang: Option<String>,
     firefox: Option<String>,
     capsules: Vec<capsule::Config>,
+    routes: Vec<route::Route>,
 }
 
 struct Capsule {
@@ -197,6 +205,7 @@ struct Inner {
     /// Place for Firefox, None means the current one. / Место для Firefox, None — текущее.
     firefox: Option<String>,
     capsules: Vec<Capsule>,
+    routes: Vec<route::Route>,
 }
 
 impl Inner {
@@ -215,9 +224,10 @@ impl Inner {
             lang: self.lang.clone(),
             firefox: self.firefox.clone(),
             capsules: self.capsules.iter().map(|c| c.config.clone()).collect(),
+            routes: self.routes.clone(),
         };
         fs::create_dir_all(data_dir())?;
-        fs::write(data_dir().join("config.json"), serde_json::to_string_pretty(&c)?).context(s!("could not save settings", "не сохранились настройки"))
+        route::write_private(&data_dir().join("config.json"), &serde_json::to_string_pretty(&c)?).context(s!("could not save settings", "не сохранились настройки"))
     }
 }
 
@@ -239,6 +249,7 @@ impl App {
             i.saved = c.places.clone();
             i.lang = c.lang;
             i.firefox = c.firefox;
+            i.routes = c.routes;
             i.capsules = c.capsules.into_iter().map(|config| Capsule { config, handle: Default::default() }).collect();
         }
         for f in c.feeds {
@@ -289,7 +300,8 @@ impl App {
                 v
             })
             .collect();
-        json!({"capsules": capsules, "app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
+        let routes: Vec<_> = i.routes.iter().map(route::Route::public).collect();
+        json!({"routes": routes, "routing": route::status(&route_dir()), "capsules": capsules, "app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
     }
 
     fn start(&self, s: Start) -> Result<()> {
@@ -368,6 +380,22 @@ impl App {
         i.store()
     }
 
+    fn save_route(&self, mut r: route::Route) -> Result<()> {
+        r.check()?;
+        let mut i = self.inner.lock().unwrap();
+        // One program, one address: a new entry replaces the old one. / Одна программа — один адрес: новая запись заменяет старую.
+        i.routes.retain(|o| !o.program.eq_ignore_ascii_case(&r.program));
+        r.id = format!("r{}", OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000);
+        i.routes.push(r);
+        i.store()
+    }
+
+    fn remove_route(&self, id: &str) -> Result<()> {
+        let mut i = self.inner.lock().unwrap();
+        i.routes.retain(|r| r.id != id);
+        i.store()
+    }
+
     /// Changes the place, also in a running capsule. / Меняет место, в том числе у работающей капсулы.
     fn move_capsule(&self, m: Move) -> Result<()> {
         let mut i = self.inner.lock().unwrap();
@@ -436,6 +464,10 @@ impl App {
         });
         i.store()
     }
+}
+
+fn route_dir() -> std::path::PathBuf {
+    data_dir().join("route")
 }
 
 enum Output {
@@ -580,6 +612,17 @@ fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value
         }
         "/api/places" => done(read(req).and_then(|s| app.save_place(s))),
         "/api/places/remove" => done(read(req).and_then(|i: Id| app.remove_place(&i.id))),
+        "/api/routes" => done(read(req).and_then(|x| app.save_route(x))),
+        "/api/routes/remove" => done(read(req).and_then(|i: Id| app.remove_route(&i.id))),
+        "/api/routes/start" => {
+            let routes = app.inner.lock().unwrap().routes.clone();
+            done(route::start(&routes, &route_dir()))
+        }
+        "/api/routes/stop" => {
+            route::stop(&route_dir());
+            done(Ok(()))
+        }
+        "/api/gps" => read(req).and_then(|a: Access| access::gps_set(a.allow)).map(|_| access::gps_state()),
         "/api/capsules" => done(read(req).and_then(|c| app.save_capsule(c))),
         "/api/capsules/place" => done(read(req).and_then(|m| app.move_capsule(m))),
         "/api/capsules/start" => done(read(req).and_then(|i: Id| app.start_capsule(&i.id))),
@@ -678,13 +721,14 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
             };
             (JSON, v.to_string().into())
         }
+        "/api/gps" => (JSON, access::gps_state().to_string().into()),
         "/api/firefox" => (JSON, mozilla::state().to_string().into()),
         "/firefox/geo" => return firefox_answer(app),
         "/api/access" => (JSON, access::read().to_string().into()),
         "/api/info" => {
             let ports: Vec<_> = serialport::available_ports().unwrap_or_default().into_iter().map(|p| p.port_name).collect();
             let v = json!({"version": env!("CARGO_PKG_VERSION"), "extension": ext.display().to_string(), "ports": ports,
-                "os": std::env::consts::OS, "browsers": browser::installed()});
+                "os": std::env::consts::OS, "engine": route::engine(), "browsers": browser::installed()});
             (JSON, v.to_string().into())
         }
         _ => return None,
@@ -714,7 +758,7 @@ fn handle(app: &Arc<App>, ext: &Path, mut req: Request) {
     let _ = req.respond(res);
 }
 
-fn already_running() -> bool {
+pub fn already_running() -> bool {
     let agent: ureq::Agent =
         ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_secs(2))).build().into();
     let Ok(mut r) = agent.get(format!("http://127.0.0.1:{PORT}/api/state")).call() else { return false };
@@ -740,6 +784,14 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
         open(&url);
     }
     let app = App::new(geocoder);
+    let a = app.clone();
+    thread::spawn(move || {
+        while cfg!(windows) && !STOP.load(Ordering::Relaxed) {
+            let fix = a.inner.lock().unwrap().place("main").map(Live::fix);
+            access::gps_write(fix);
+            thread::sleep(Duration::from_secs(1));
+        }
+    });
     while !STOP.load(Ordering::Relaxed) {
         if let Some(req) = server.recv_timeout(Duration::from_millis(300))? {
             let (app, ext) = (app.clone(), ext.clone());
@@ -747,6 +799,8 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
         }
     }
     app.close_capsules();
+    route::stop(&route_dir());
+    access::gps_write(None);
     Ok(())
 }
 

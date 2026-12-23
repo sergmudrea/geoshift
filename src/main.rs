@@ -4,11 +4,13 @@ mod lang;
 mod access;
 mod browser;
 mod capsule;
+mod elevate;
 mod check;
 mod geo;
 mod mozilla;
 mod nmea;
 mod profile;
+mod route;
 #[cfg(windows)]
 mod system;
 #[cfg(target_os = "linux")]
@@ -54,6 +56,8 @@ enum Cmd {
         #[arg(long, default_value = geo::DEFAULT_GEOCODER)]
         geocoder: String,
     },
+    #[command(hide = true)]
+    RouteHelper { engine: PathBuf, dir: PathBuf },
     /// Open a separate Chrome/Edge profile with the given place, time zone and language / Открыть отдельный профиль Chrome/Edge с заданным местом, часовым поясом и языком
     Browser {
         #[command(flatten)]
@@ -301,6 +305,7 @@ fn run() -> Result<bool> {
     ctrlc::set_handler(|| STOP.store(true, Ordering::Relaxed))?;
     match Cli::parse().cmd {
         None => ui::run(geo::DEFAULT_GEOCODER, true)?,
+        Some(Cmd::RouteHelper { engine, dir }) => route::helper(&engine, &dir, ui::already_running)?,
         Some(Cmd::Ui { no_open, geocoder }) => ui::run(&geocoder, !no_open)?,
         Some(Cmd::Browser { run, web, url, prompt }) => open_browser(&run.place, &run.common, &web, &url, prompt)?,
         Some(Cmd::Check { run, web, ip }) => {

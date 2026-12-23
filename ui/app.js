@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const form = $("form");
-let state = { on: false, main: null, places: {}, feeds: [], capsules: [] };
+let state = { on: false, main: null, places: {}, feeds: [], capsules: [], routes: [], routing: "" };
 let ext = null;        // the extension's answer or null / ответ расширения или null
 let picked = null;     // a point picked on the map / точка, выбранная на карте
 let rev = null;
@@ -240,6 +240,40 @@ function showCapsules() {
   }));
 }
 
+// ---------- separate IP / свой IP ----------
+$("addRoute").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (await act("/api/routes", { program: f.program.value, via: f.via.value })) f.reset();
+};
+let shownRoutes = "";
+function showRoutes() {
+  const on = state.routing === "running", key = JSON.stringify([state.routes, state.routing]);
+  if (key === shownRoutes) return;
+  shownRoutes = key;
+  $("routing").textContent = on ? tr("Stop routing", "Выключить") : tr("Start routing", "Включить");
+  $("routing").disabled = !on && !state.routes.length;
+  $("routing").onclick = () => act(on ? "/api/routes/stop" : "/api/routes/start", {});
+  $("routeStatus").textContent = on ? tr("Routing is on. Changes to the list apply after a restart.", "Включено. Изменения в списке применятся после перезапуска.") : state.routing;
+  $("routeList").replaceChildren(...state.routes.map(x => {
+    const via = document.createElement("small");
+    via.textContent = x.via;
+    return item(x.program, via, button(tr("Remove", "Убрать"), tr(`Remove ${x.program}`, `Убрать ${x.program}`), () => act("/api/routes/remove", { id: x.id })));
+  }));
+}
+
+// ---------- virtual GPS / виртуальный GPS ----------
+function showGps(g) {
+  $("gpsBox").hidden = !g.available;
+  $("gps").checked = g.installed;
+  $("gps").disabled = false;
+}
+const loadGps = () => api("/api/gps").then(showGps, fail);
+$("gps").onchange = async e => {
+  $("gps").disabled = true;
+  try { showGps(await api("/api/gps", { target: "gps", allow: e.target.checked })); } catch (x) { fail(x); loadGps(); }
+};
+
 // ---------- recent / недавние ----------
 const load = () => { try { return JSON.parse(localStorage.recent ?? "[]"); } catch { return []; } };
 function remember(req) {
@@ -274,6 +308,7 @@ function show(full) {
   $("sites").hidden = !on || !ext;
   showPlaces();
   showCapsules();
+  showRoutes();
   if (!on) {
     rev = null;
     street.setLatLngs([]);
@@ -436,12 +471,15 @@ for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () =
     const info = await api("/api/info");
     version = info.version;
     $("extPath").textContent = info.extension;
+    $("noEngine").hidden = !!info.engine;
+    $("routes").hidden = info.os === "freebsd";
     $("browsers").replaceChildren(...info.browsers.filter(b => b.engine === "chromium").map(b =>
       button(b.name, tr(`Open the panel in ${b.name}`, `Открыть панель в ${b.name}`), () => api("/api/browser", { id: b.exe }).catch(fail))));
     $("ports").replaceChildren(...info.ports.map(p => new Option(p)));
   } catch (e) { fail(e); }
   loadWindows();
   loadFirefox();
+  loadGps();
   for (;;) {
     await sync();
     await new Promise(r => setTimeout(r, 1000));

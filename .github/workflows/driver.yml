@@ -19,9 +19,8 @@ jobs:
         run: |
           nuget restore packages.config -PackagesDirectory packages
           foreach ($t in 'stampinf.exe', 'inf2cat.exe', 'tracewpp.exe') {
-            $all = Get-ChildItem packages -Recurse -Filter $t
-            $all.FullName
-            $env:Path = (($all | Sort-Object { $_.FullName -notmatch '\x64\' } | Select-Object -First 1).DirectoryName) + ';' + $env:Path
+            $all = @(Get-ChildItem packages -Recurse -Filter $t | Where-Object { $_.FullName -notlike '*arm64*' })
+            if ($all) { $all[0].FullName; $env:Path = $all[0].DirectoryName + ';' + $env:Path } else { "no $t" }
           }
           msbuild GeoshiftGps.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:m; if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem bin -Recurse -File | Select-Object FullName, Length

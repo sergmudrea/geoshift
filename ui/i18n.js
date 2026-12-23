@@ -85,7 +85,20 @@ const RU = {
   "Proxy": "Прокси",
   "Create capsule": "Создать капсулу",
   "Connected iPhone": "Подключённый iPhone",
-  "Quit": "Закрыть программу"
+  "Quit": "Закрыть программу",
+  "A separate IP for each program": "Свой IP каждой программе",
+  "Works like a VPN with split tunnelling: ordinary installed programs go out through the proxy or WireGuard server you choose, the rest use your normal connection.": "Работает как VPN с разделением трафика: обычные установленные программы выходят через выбранный вами прокси или сервер WireGuard, остальные — через ваше обычное подключение.",
+  "This needs the free program sing-box 1.12 or later.": "Нужна бесплатная программа sing-box 1.12 или новее.",
+  "Download it": "Скачайте её",
+  "and put it next to Geoshift, then reload the panel.": "и положите рядом с Geoshift, затем обновите панель.",
+  "Program": "Программа",
+  "Proxy address or WireGuard file text": "Адрес прокси или текст файла WireGuard",
+  "Add program": "Добавить программу",
+  "Start routing": "Включить",
+  "Administrator confirmation is needed at each start. When you stop routing or close Geoshift, programs return to your real address.": "При каждом включении нужно подтверждение администратора. Когда вы выключите это или закроете Geoshift, программы вернутся к настоящему адресу.",
+  "Virtual GPS for all of Windows": "Виртуальный GPS для всей Windows",
+  "Give the current place to every program that asks Windows": "Давать текущее место всем программам, которые спрашивают его у Windows",
+  "Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. The place is the same for all programs. While the override is off, Windows may report the real location.": "Устанавливает драйвер и сертификат только для этого компьютера, Windows спросит подтверждение. Выключение удаляет и то и другое. Место одно на все программы. Когда подмена выключена, Windows может сообщать настоящее место."
 };
 const isRu = document.documentElement.lang === "ru";
 const tr = (en, ru) => isRu ? ru : en;

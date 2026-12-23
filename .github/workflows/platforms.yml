@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 env:
-  VERSION: 0.5.0
+  VERSION: 0.6.0
   # Files go to a draft release: only the owner sees it until it is published.
   # Файлы попадают в черновик релиза: до публикации его видит только владелец.
   UPLOAD: ${{ startsWith(github.ref, 'refs/heads/release/') }}

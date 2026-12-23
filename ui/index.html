@@ -117,6 +117,21 @@
     <ul class="rules capsules" id="capsuleList"></ul>
   </section>
 
+  <section id="routes">
+    <h2>A separate IP for each program</h2>
+    <p class="muted">Works like a VPN with split tunnelling: ordinary installed programs go out through the proxy or WireGuard server you choose, the rest use your normal connection.</p>
+    <p class="note" id="noEngine" hidden>This needs the free program sing-box 1.12 or later. <a href="https://github.com/SagerNet/sing-box/releases/latest" target="_blank" rel="noreferrer">Download it</a> and put it next to Geoshift, then reload the panel.</p>
+    <form id="addRoute">
+      <label>Program <input name="program" placeholder="Telegram.exe" autocomplete="off" required></label>
+      <label>Proxy address or WireGuard file text <textarea name="via" rows="3" placeholder="socks5://login:password@host:port" autocomplete="off" spellcheck="false" required></textarea></label>
+      <button>Add program</button>
+    </form>
+    <ul class="rules" id="routeList"></ul>
+    <button type="button" id="routing" disabled>Start routing</button>
+    <p id="routeStatus"></p>
+    <p class="muted">Administrator confirmation is needed at each start. When you stop routing or close Geoshift, programs return to your real address.</p>
+  </section>
+
   <section id="sites" hidden>
     <h2>Where to use it</h2>
     <form id="open">
@@ -160,6 +175,11 @@
       <label class="check"><input type="checkbox" id="firefoxOn"> Override location in these browsers</label>
       <label class="pair"><span>Place</span> <select id="firefoxPlace"></select></label>
       <p class="muted">Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.</p>
+    </div>
+    <div id="gpsBox" hidden>
+      <h3>Virtual GPS for all of Windows</h3>
+      <label class="check"><input type="checkbox" id="gps"> Give the current place to every program that asks Windows</label>
+      <p class="muted">Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. The place is the same for all programs. While the override is off, Windows may report the real location.</p>
     </div>
     <div id="winRules" hidden>
       <h3>Windows programs</h3>

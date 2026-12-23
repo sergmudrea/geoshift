@@ -101,44 +101,54 @@ pub fn write(target: &str, allow: bool) -> Result<()> {
 /// The computer-wide switch is in the administrator section: Windows asks for confirmation (UAC).
 /// Главный выключатель компьютера лежит в разделе администратора: Windows спросит подтверждение (UAC).
 pub fn write_device(allow: bool) -> Result<()> {
-    use windows::{
-        core::{w, HSTRING},
-        Win32::{
-            Foundation::CloseHandle,
-            System::Threading::{GetExitCodeProcess, WaitForSingleObject},
-            UI::{
-                Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
-                WindowsAndMessaging::SW_HIDE,
-            },
-        },
-    };
     if managed() {
         bail!("{}", t!("location access is managed by your administrator and cannot be changed here", "доступ к расположению задан администратором, изменить его здесь нельзя"));
     }
     let value = if allow { "Allow" } else { "Deny" };
-    let args = HSTRING::from(format!("add \"HKLM\\{STORE}\" /v Value /t REG_SZ /d {value} /f"));
-    let mut info = SHELLEXECUTEINFOW {
-        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS,
-        lpVerb: w!("runas"),
-        lpFile: w!("reg.exe"),
-        lpParameters: windows::core::PCWSTR(args.as_ptr()),
-        nShow: SW_HIDE.0,
-        ..Default::default()
-    };
-    let mut code = 1;
-    // SAFETY: the strings outlive the call, and we close the process handle.
-    // SAFETY: строки живут до конца вызова, дескриптор процесса закрываем сами.
-    unsafe {
-        ShellExecuteExW(&mut info).context(s!("elevation was not confirmed", "подтверждение не получено"))?;
-        WaitForSingleObject(info.hProcess, 30_000);
-        let _ = GetExitCodeProcess(info.hProcess, &mut code);
-        let _ = CloseHandle(info.hProcess);
+    let key = format!("HKLM\\{STORE}");
+    crate::elevate::run("reg.exe", &["add", &key, "/v", "Value", "/t", "REG_SZ", "/d", value, "/f"], Some(30))
+}
+
+/// Virtual GPS driver: the script asks for administrator rights itself through `elevate`.
+/// Драйвер виртуального GPS: права администратора запрашивает `elevate`.
+fn gps_script() -> Result<std::path::PathBuf> {
+    let near = std::env::current_exe()?.parent().context("exe")?.join("driver").join("geoshift-gps.ps1");
+    if !near.exists() {
+        bail!("{}", t!("driver files not found: {}", "файлы драйвера не найдены: {}", near.display()));
     }
-    if code != 0 {
-        bail!("{}", t!("Windows refused to change the main switch", "Windows не дала изменить главный выключатель"));
+    Ok(near)
+}
+
+pub fn gps_state() -> Value {
+    // The device appears under this key once installed. / После установки устройство появляется в этом разделе.
+    let device = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Services\WUDFRd\Enum").ok();
+    let on = device.is_some_and(|k| k.enum_values().flatten().any(|(_, v)| v.to_string().to_uppercase().contains(r"ROOT\GEOSHIFTGPS")))
+        || RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SYSTEM\CurrentControlSet\Enum\ROOT\GEOSHIFTGPS").is_ok_and(|k| k.enum_keys().next().is_some());
+    json!({"available": gps_script().is_ok(), "installed": on})
+}
+
+pub fn gps_set(install: bool) -> Result<()> {
+    let script = gps_script()?;
+    let action = if install { "install" } else { "remove" };
+    let args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", &script.to_string_lossy(), action];
+    crate::elevate::run("powershell.exe", &args, Some(120))?;
+    if gps_state()["installed"] != install {
+        bail!("{}", s!("Windows did not finish the driver change", "Windows не завершила изменение драйвера"));
     }
     Ok(())
+}
+
+/// The driver reads this file every second. / Драйвер читает этот файл каждую секунду.
+pub fn gps_write(at: Option<crate::track::Fix>) {
+    let Some(dir) = std::env::var_os("ProgramData").map(|d| std::path::PathBuf::from(d).join("Geoshift")) else { return };
+    let file = dir.join("position.txt");
+    match at {
+        Some(f) => {
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(file, format!("{:.7} {:.7} {:.0}", f.point.lat, f.point.lon, f.accuracy.max(1.0)));
+        }
+        None => drop(std::fs::remove_file(file)),
+    }
 }
 
 #[cfg(test)]
