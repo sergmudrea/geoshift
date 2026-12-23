@@ -36,7 +36,8 @@ function extension(message, ms = 8000) {
 }
 
 // ---------- map / карта ----------
-const map = L.map("map").setView([50, 15], 4);
+const map = L.map("map", { zoomControl: false }).setView([50, 15], 4);
+L.control.zoom({ position: "bottomright" }).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19, attribution: tr('&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', '&copy; участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'),
 }).addTo(map);
@@ -48,13 +49,17 @@ const pin = L.circleMarker([0, 0], { radius: 8, weight: 3, color: "#0f5c4d", fil
 map.on("click", e => {
   const p = e.latlng.wrap();
   pick({ lat: +p.lat.toFixed(6), lon: +p.lng.toFixed(6) });
+  const b = document.createElement("button");
+  Object.assign(b, { type: "button", className: "primary", textContent: tr("Be here", "Быть здесь") });
+  b.onclick = () => { map.closePopup(); apply(read()); };
+  L.popup({ closeButton: false, offset: [0, -4] }).setLatLng(e.latlng).setContent(b).openOn(map);
 });
 function pick(p) {
   picked = p;
   $("address").hidden = !!p;
   $("picked").hidden = !p;
   if (p) {
-    $("pickedText").textContent = `${p.lat}, ${p.lon}`;
+    $("pickedText").textContent = p.name ?? `${p.lat}, ${p.lon}`;
     pin.setLatLng([p.lat, p.lon]).addTo(map);
   } else pin.remove();
 }
@@ -95,7 +100,7 @@ function fill(req) {
   form.speed.value = req.speed;
   form.accuracy.value = req.accuracy;
   form.seed.value = req.seed ?? "";
-  pick(p.lat !== undefined ? { lat: p.lat, lon: p.lon } : null);
+  pick(p.lat != null ? { lat: p.lat, lon: p.lon, ...(p.name && { name: p.name }) } : null);
   form.house.oninput();
   section();
 }
@@ -120,6 +125,97 @@ async function apply(req) {
   $("apply").disabled = false;
   $("apply").textContent = tr("Apply place", "Применить место");
 }
+
+// ---------- tabs and search / вкладки и поиск ----------
+const tabs = [...document.querySelectorAll("[data-view]")];
+function view(name, scroll) {
+  for (const t of tabs) {
+    const on = t.dataset.view === name;
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+    $(`view-${t.dataset.view}`).hidden = !on;
+  }
+  if (scroll) document.querySelector("nav").scrollIntoView({ block: "start" });
+  try { sessionStorage.view = name; } catch {}
+}
+for (const t of tabs) {
+  t.onclick = () => view(t.dataset.view);
+  t.onkeydown = e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const next = tabs[(tabs.indexOf(t) + step + tabs.length) % tabs.length];
+    view(next.dataset.view);
+    next.focus();
+  };
+}
+const searchForm = $("search");
+searchForm.onsubmit = async e => {
+  e.preventDefault();
+  $("error").textContent = "";
+  $("find").disabled = true;
+  $("find").textContent = tr("Looking…", "Ищу…");
+  try {
+    const { list } = await api("/api/search", { id: searchForm.q.value });
+    if (!list.length) throw new Error(tr("Nothing found. Check the spelling or click the map.", "Ничего не найдено. Проверьте написание или щёлкните по карте."));
+    const go = r => {
+      $("results").hidden = true;
+      const req = { ...read(), place: r.place };
+      fill(req);
+      apply(read());
+    };
+    // One answer needs no choice. / Из одного ответа выбирать нечего.
+    if (list.length === 1) go(list[0]);
+    else {
+      $("results").replaceChildren(...list.map(r => {
+        const li = document.createElement("li"), b = document.createElement("button"), t = document.createElement("b"), d = document.createElement("small");
+        b.type = "button"; t.textContent = r.title; d.textContent = r.detail;
+        b.append(t, d);
+        b.onclick = () => go(r);
+        li.append(b);
+        return li;
+      }));
+      $("results").hidden = false;
+    }
+  } catch (x) { fail(x); }
+  $("find").disabled = false;
+  $("find").textContent = tr("Find", "Найти");
+};
+searchForm.q.oninput = () => { $("results").hidden = true; };
+
+// ---------- what works now / что работает сейчас ----------
+let gpsState = null, firefoxOn = false, chromium = true;
+const everywhere = on => extension({ type: "scope", all: on }).then(sync, fail);
+function summary() {
+  const on = state.on && !!state.main, box = $("checks");
+  $("hero").classList.toggle("on", on);
+  $("heroText").textContent = on ? tr("Your place now", "Ваше место сейчас") : state.main ? tr("Turned off. Your real place is visible", "Выключено, видно ваше настоящее место") : tr("No place chosen yet", "Место ещё не выбрано");
+  $("title").textContent = state.main?.title ?? tr("Find a city or click the map", "Найдите город или щёлкните по карте");
+  $("sub").textContent = state.main ? `${state.main.profile.timezone} · ${state.main.profile.languages[0]}` : "";
+  const rows = [];
+  if (on) {
+    const row = (zone, good, text, action, click) => rows.push([good, text, action, click, zone]);
+    if (!chromium) row("browser", firefoxOn, firefoxOn ? tr("Sites: this browser uses the place", "Сайты: браузер использует это место") : tr("Sites: not turned on in this browser", "Сайты: в этом браузере не включено"), firefoxOn ? "" : tr("Set up", "Настроить"), () => { view("browser", true); $("firefoxBox").open = true; });
+    else if (!ext) row("browser", false, tr("Sites: the extension is not connected", "Сайты: расширение не подключено"), tr("Connect", "Подключить"), () => view("browser", true));
+    else if (ext.all) row("browser", true, tr("Sites: works in every tab", "Сайты: работает во всех вкладках"));
+    else if (ext.count) row("browser", true, tr(`Sites: works in ${ext.count} tab(s)`, `Сайты: работает, вкладок: ${ext.count}`), tr("In every tab", "Во всех вкладках"), () => everywhere(true));
+    else row("browser", false, tr("Sites: not used in any tab yet", "Сайты: пока ни в одной вкладке"), tr("In every tab", "Во всех вкладках"), () => everywhere(true));
+    if (gpsState?.available) row("programs", gpsState.installed, gpsState.installed ? tr("Programs: see this place", "Программы: видят это место") : tr("Programs: see your real place", "Программы: видят настоящее место"), gpsState.installed ? "" : tr("Set up", "Настроить"), () => view("programs", true));
+    const ip = state.routing === "running";
+    row("ip", ip ? true : null, ip ? tr(`IP address: changed for ${state.routes.length} program(s)`, `IP-адрес: изменён, программ: ${state.routes.length}`) : tr("IP address: real, it shows your country", "IP-адрес: настоящий, по нему видна страна"), ip ? "" : tr("Change", "Изменить"), () => view("ip", true));
+  }
+  const key = JSON.stringify(rows);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(...rows.map(([good, text, action, click, zone]) => {
+    const li = document.createElement("li"), t = document.createElement("span");
+    li.className = good ? "good" : good === null ? "plain" : "todo";
+    li.dataset.zone = zone;
+    t.textContent = text;
+    li.append(t);
+    if (action) li.append(button(action, `${text}. ${action}`, click));
+    return li;
+  }));
+}
 form.onsubmit = e => { e.preventDefault(); apply(read()); };
 $("power").onclick = () => act(state.on ? "/api/stop" : "/api/on", {}).then(sync);
 
@@ -138,7 +234,7 @@ async function act(path, body) {
 $("savePlace").onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  if (await act("/api/places", { name: f.name.value, request: read() })) f.reset();
+  if (await act("/api/places", { name: f.name.value.trim() || state.main.title, request: state.main.request })) f.reset();
 };
 const button = (text, title, click) => {
   const b = document.createElement("button");
@@ -168,9 +264,9 @@ function showPlaces() {
   shownPlaces = key;
   shownRules = "";
   $("placeList").replaceChildren(...Object.entries(state.places).map(([id, p]) => {
-    const li = item(p.name,
-      button(tr("Use", "Включить"), tr(`Use place ${p.name}`, `Включить место ${p.name}`), () => { fill(p.request); apply(p.request); }),
-      button(tr("Delete", "Удалить"), tr(`Delete place ${p.name}`, `Удалить место ${p.name}`), () => act("/api/places/remove", { id })));
+    const li = document.createElement("li");
+    li.append(button(p.name, tr(`Use place ${p.name}`, `Включить место ${p.name}`), () => { fill(p.request); apply(p.request); }),
+      button("×", tr(`Delete place ${p.name}`, `Удалить место ${p.name}`), () => act("/api/places/remove", { id })));
     li.title = p.profile?.label ?? tr("Loading…", "Загружается…");
     return li;
   }));
@@ -256,6 +352,7 @@ function showRoutes() {
   if (key === shownRoutes) return;
   shownRoutes = key;
   $("routing").textContent = on ? tr("Stop routing", "Выключить") : tr("Start routing", "Включить");
+  $("routeTitle").hidden = !state.routes.length;
   $("routing").disabled = !on && !state.routes.length;
   $("routing").onclick = () => act(on ? "/api/routes/stop" : "/api/routes/start", {});
   $("routeStatus").textContent = on ? tr("Routing is on. Changes to the list apply after a restart.", "Включено. Изменения в списке применятся после перезапуска.") : state.routing;
@@ -296,6 +393,8 @@ function showFronts() {
 function showGps(g) {
   $("gpsBox").hidden = !g.available;
   $("gps").checked = g.installed;
+  gpsState = g;
+  summary();
   $("gps").disabled = false;
 }
 const loadGps = () => api("/api/gps").then(showGps, fail);
@@ -318,7 +417,8 @@ function recent() {
     const p = r.place, b = document.createElement("button"), li = document.createElement("li");
     b.type = "button";
     const parts = [p.street && [p.street, p.house].filter(Boolean).join(" "), p.district, p.city, p.country].filter(Boolean);
-    b.textContent = p.lat !== undefined ? `${p.lat}, ${p.lon}` : parts.join(", ") + (p.section && p.section !== "0-100%" ? ` · ${p.section}` : "");
+    b.className = "link";
+    b.textContent = p.lat != null ? p.name ?? `${p.lat}, ${p.lon}` : parts.join(", ") + (p.section && p.section !== "0-100%" ? ` · ${p.section}` : "");
     b.onclick = () => { fill(r); apply(r); };
     li.append(b);
     return li;
@@ -329,13 +429,20 @@ function recent() {
 function show(full) {
   state = full;
   const s = full.main, on = full.on && !!s;
-  $("power").textContent = full.on ? tr("On", "Включено") : tr("Off", "Выключено");
-  $("power").title = full.on ? tr("Press to turn off", "Нажмите, чтобы выключить") : tr("Press to turn on", "Нажмите, чтобы включить");
+  $("power").textContent = full.on ? tr("Turn off", "Выключить") : tr("Turn on", "Включить");
+  $("power").hidden = !s;
   $("power").disabled = !s && !Object.keys(full.places).length;
   $("power").setAttribute("aria-checked", full.on);
-  $("power").classList.toggle("on", full.on);
   $("now").hidden = !on;
   $("sites").hidden = !on || !ext;
+  $("placeFirst").hidden = on || !ext;
+  $("savePlace").hidden = !s;
+  $("places").hidden = !s && !Object.keys(full.places).length;
+  if (s && $("savePlace").dataset.rev !== String(s.rev)) {
+    $("savePlace").dataset.rev = s.rev;
+    $("savePlace").name.placeholder = s.title;
+  }
+  summary();
   showPlaces();
   showCapsules();
   showRoutes();
@@ -437,7 +544,7 @@ function showWindows(w) {
 async function loadFirefox() {
   const f = await api("/api/firefox").catch(fail);
   $("firefoxBox").hidden = !f?.profiles;
-  if (f) $("firefoxOn").checked = f.on;
+  if (f) $("firefoxOn").checked = firefoxOn = f.on;
 }
 $("firefoxOn").onchange = async e => {
   await act("/api/firefox", { on: e.target.checked });
@@ -456,10 +563,9 @@ async function sync() {
   if (old) $("installTitle").textContent = tr("Update the extension: press ⟳ on its card", "Обновите расширение: нажмите ⟳ на его карточке");
   if (ext) {
     $("all").checked = ext.all;
-    $("nowhere").hidden = ext.count > 0;
-    $("tabs").textContent = ext.count ? tr(`Override on, tabs: ${ext.count}`, `Подмена включена, вкладок: ${ext.count}`) : "";
+    $("tabs").textContent = ext.count && !ext.all ? tr(`Override on, tabs: ${ext.count}`, `Подмена включена, вкладок: ${ext.count}`) : "";
   }
-  try { show(await api("/api/state")); showRules(old ? null : ext?.rules); } catch (e) { fail(e); $("power").textContent = tr("No connection", "Нет связи"); $("power").disabled = true; }
+  try { show(await api("/api/state")); showRules(old ? null : ext?.rules); } catch (e) { fail(e); $("title").textContent = tr("No connection to Geoshift", "Нет связи с Geoshift"); $("power").disabled = true; }
 }
 
 $("open").onsubmit = async e => {
@@ -479,13 +585,16 @@ for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () =
 (async () => {
   recent();
   section();
+  let start = "place";
+  try { start = sessionStorage.view ?? start; } catch {}
+  view($(`view-${start}`) ? start : "place");
   // Every Chromium browser has its own name for the extensions page.
   // У каждого браузера на Chromium своё имя страницы расширений.
   const ua = navigator.userAgent;
   const [name, scheme] = ua.includes("Edg/") ? ["Edge", "edge"] : ua.includes("OPR/") ? ["Opera", "opera"]
     : ua.includes("YaBrowser/") ? ["Yandex Browser", "browser"] : ua.includes("Vivaldi/") ? ["Vivaldi", "vivaldi"]
     : navigator.brave ? ["Brave", "brave"] : ["Chrome", "chrome"];
-  const chromium = /Chrome\//.test(ua);
+  chromium = /Chrome\//.test(ua);
   $("extPage").textContent = `${scheme}://extensions`;
   $("installTitle").textContent = chromium ? tr(`Connect the extension to ${name}`, `Подключите расширение к ${name}`)
     : tr("A Chromium browser is needed", "Нужен браузер на Chromium");

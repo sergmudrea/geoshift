@@ -115,6 +115,9 @@ mod access {
 /// One live place: the point drifts or moves along the street.
 /// Одно «живое» место: точка дрейфует или идёт по улице.
 struct Live {
+    /// Short name for the panel. / Короткое название для панели.
+    title: String,
+    request: Start,
     rev: u64,
     seed: u64,
     profile: Profile,
@@ -134,10 +137,22 @@ impl Live {
         let seed = s.seed.unwrap_or(now / 1000 % 1_000_000);
         let coder = Geocoder { base: geocoder.into(), cache: Some(data_dir().join("cache")) };
         let r = coder.resolve(&s.place, Rng::new(seed).unit())?;
-        let profile = Profile::new(&s.place, &r);
+        let mut profile = Profile::new(&s.place, &r);
+        let p = &s.place;
+        let title = match (&p.name, &p.street, p.city.as_ref().or(p.country.as_ref())) {
+            (Some(n), _, _) => {
+                if p.lat.is_some() {
+                    profile.label = n.clone();
+                }
+                n.clone()
+            }
+            (_, Some(s), Some(c)) => [s.as_str(), p.house.as_deref().unwrap_or("")].join(" ").trim().to_string() + ", " + c,
+            (_, _, Some(c)) => c.clone(),
+            _ => profile.label.split(", ").take(2).collect::<Vec<_>>().join(", "),
+        };
         let mut track = Track::new(&r, s.speed, s.accuracy, seed);
         let fix = track.next(1.0);
-        Ok(Live { rev: now / 1_000_000, seed, profile, line: r.line, track, fix, at: Instant::now() })
+        Ok(Live { title, request: s.clone(), rev: now / 1_000_000, seed, profile, line: r.line, track, fix, at: Instant::now() })
     }
 
     /// There may be several readers, but the point has one clock.
@@ -153,7 +168,7 @@ impl Live {
 
     fn json(&mut self) -> Value {
         json!({
-            "fix": self.fix(), "rev": self.rev, "seed": self.seed.to_string(),
+            "title": self.title, "request": self.request, "fix": self.fix(), "rev": self.rev, "seed": self.seed.to_string(),
             "profile": self.profile, "line": self.line,
         })
     }
@@ -653,6 +668,10 @@ fn command(app: &Arc<App>, path: &str, req: &Request) -> Option<Result<Value>> {
             app.inner.lock().unwrap().on = path.ends_with("on");
             done(Ok(()))
         }
+        "/api/search" => read(req).and_then(|q: Id| {
+            let coder = Geocoder { base: app.geocoder.clone(), cache: Some(data_dir().join("cache")) };
+            Ok(json!({"list": coder.suggest(&q.id)?}))
+        }),
         "/api/places" => done(read(req).and_then(|s| app.save_place(s))),
         "/api/places/remove" => done(read(req).and_then(|i: Id| app.remove_place(&i.id))),
         "/api/fronts" => done(read(req).and_then(|r| app.save_front(r))),

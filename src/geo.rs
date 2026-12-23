@@ -213,7 +213,7 @@ pub struct Geocoder {
 
 impl Geocoder {
     fn get(&self, path: &str, params: &[(&str, &str)]) -> Result<Value> {
-        let key = format!("{}/{path}?{params:?}", self.base);
+        let key = format!("{}/{path}?{params:?}{}", self.base, if crate::lang::ru() { "" } else { "en" });
         let file = self.cache.as_ref().map(|d| d.join(format!("{:016x}.json", fnv(&key))));
         if let Some(text) = file.as_ref().and_then(|f| fs::read_to_string(f).ok()) {
             if let Ok(v) = serde_json::from_str(&text) {
@@ -238,7 +238,7 @@ impl Geocoder {
         let mut req = agent
             .get(format!("{}/{path}", self.base.trim_end_matches('/')))
             .header("User-Agent", concat!("geoshift/", env!("CARGO_PKG_VERSION"), " (location test tool)"))
-            .header("Accept-Language", "ru,en")
+            .header("Accept-Language", if crate::lang::ru() { "ru,en" } else { "en" })
             .query("format", "jsonv2")
             .query("addressdetails", "1");
         for (k, v) in params {
@@ -289,6 +289,31 @@ impl Geocoder {
             p.push(("country", c));
         }
         self.search(&p)
+    }
+
+    /// Free text to places to choose from. The public server forbids search while typing, so only on request.
+    /// Свободный текст в список мест. Публичный сервер запрещает поиск при наборе, поэтому только по запросу.
+    pub fn suggest(&self, text: &str) -> Result<Vec<Suggestion>> {
+        let text: String = text.trim().chars().take(200).collect();
+        // Coordinates as copied from a map. / Координаты, как их копируют с карты.
+        let pair: Vec<f64> = text.split([',', ';', ' ']).filter(|p| !p.is_empty()).map_while(|p| p.parse().ok()).collect();
+        if let ([lat, lon], true) = (&pair[..], text.contains('.')) {
+            if (-90.0..=90.0).contains(lat) && (-180.0..=180.0).contains(lon) {
+                let place = Place { lat: Some(*lat), lon: Some(*lon), ..Default::default() };
+                return Ok(vec![Suggestion { title: format!("{lat}, {lon}"), detail: String::new(), place }]);
+            }
+        }
+        if text.is_empty() {
+            bail!("{}", s!("type a city, address or coordinates", "введите город, адрес или координаты"));
+        }
+        let Value::Array(hits) = self.get("search", &[("q", &text), ("limit", "8")])? else { return Ok(vec![]) };
+        let mut list: Vec<Suggestion> = vec![];
+        for s in hits.iter().filter_map(suggestion) {
+            if !list.iter().any(|o| o.title == s.title && o.detail == s.detail) {
+                list.push(s);
+            }
+        }
+        Ok(list)
     }
 
     /// `random` (0..1) picks a point within the section. / `random` (0..1) выбирает точку внутри заданного участка.
@@ -375,6 +400,38 @@ impl Geocoder {
     }
 }
 
+#[derive(Serialize)]
+pub struct Suggestion {
+    pub title: String,
+    pub detail: String,
+    pub place: Place,
+}
+
+fn suggestion(v: &Value) -> Option<Suggestion> {
+    let get = |keys: &[&str]| keys.iter().find_map(|k| v["address"][*k].as_str()).map(String::from);
+    let city = get(&["city", "town", "village", "municipality", "county"]);
+    let (country, street, house) = (get(&["country"]), get(&["road", "pedestrian"]), get(&["house_number"]));
+    let full = v["display_name"].as_str()?;
+    let name = v["name"].as_str().filter(|n| !n.is_empty()).map(String::from);
+    let road = v["category"] == "highway" && street.is_some() && city.is_some() && country.is_some();
+    let title = match (&street, &house) {
+        (Some(s), Some(h)) => format!("{s} {h}"),
+        _ => name.or(street.clone()).unwrap_or_else(|| full.split(", ").next().unwrap_or(full).into()),
+    };
+    // A street keeps its line, so the point can move along it. Anything else is an exact point.
+    // У улицы остаётся линия, и точка может по ней двигаться. Всё остальное — точная точка.
+    let place = if road {
+        Place { country: country.clone(), city: city.clone(), street, district: get(&["suburb", "city_district"]), ..Default::default() }
+    } else {
+        let p = point_of(v).ok()?;
+        let near = [&city, &country].into_iter().flatten().find(|c| **c != title);
+        let name = near.map_or(title.clone(), |c| format!("{title}, {c}"));
+        Place { name: Some(name), lat: Some(p.lat), lon: Some(p.lon), ..Default::default() }
+    };
+    let detail = full.strip_prefix(&title).unwrap_or(full).trim_start_matches(", ").to_string();
+    Some(Suggestion { title, detail, place })
+}
+
 fn point_of(v: &Value) -> Result<Point> {
     let get = |k: &str| v[k].as_str().and_then(|s| s.parse().ok()).or(v[k].as_f64());
     Ok(Point {
@@ -410,6 +467,21 @@ mod tests {
         assert!((distance(a, b) - 500.0).abs() < 0.5);
         assert!((bearing(a, shift(a, 0.0, 10.0)) - 90.0).abs() < 0.1);
         assert!(shift(p(0.0, 179.9999), 0.0, 100.0).lon < -179.9);
+    }
+
+    #[test]
+    fn suggestions_become_places() {
+        let city = serde_json::json!({"lat": "44.43", "lon": "26.10", "name": "Bucharest", "display_name": "Bucharest, Romania", "category": "boundary",
+            "address": {"city": "Bucharest", "country": "Romania"}});
+        let s = suggestion(&city).unwrap();
+        assert_eq!((s.title.as_str(), s.detail.as_str(), s.place.name.as_deref(), s.place.lat), ("Bucharest", "Romania", Some("Bucharest, Romania"), Some(44.43)));
+        let road = serde_json::json!({"lat": "44.4", "lon": "26.1", "name": "Calea Victoriei", "display_name": "Calea Victoriei, Sector 1, Bucharest, Romania", "category": "highway",
+            "address": {"road": "Calea Victoriei", "suburb": "Sector 1", "city": "Bucharest", "country": "Romania"}});
+        let s = suggestion(&road).unwrap();
+        assert_eq!((s.place.street.as_deref(), s.place.district.as_deref(), s.place.lat), (Some("Calea Victoriei"), Some("Sector 1"), None));
+        let g = Geocoder { base: "http://127.0.0.1:9".into(), cache: None };
+        assert_eq!(g.suggest("44.3866, 26.1096").unwrap()[0].place.lon, Some(26.1096));
+        assert!(g.suggest("  ").is_err());
     }
 
     #[test]

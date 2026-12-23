@@ -14,25 +14,46 @@
     <h1>Geoshift</h1>
     <button type="button" id="quit" class="link">Quit</button>
     <button type="button" id="lang" class="link" aria-label="Language / Язык"></button>
-    <button type="button" id="power" class="badge" role="switch" aria-checked="false" disabled>Off</button>
   </header>
 
-  <section id="install" class="notice" hidden>
-    <h2 id="installTitle">Connect the extension</h2>
-    <p id="wrong" hidden>This browser cannot use the extension. Open the panel in one of these:</p>
-    <ol id="steps">
-      <li><span>Open the page</span> <code id="extPage">chrome://extensions</code> <button type="button" class="link" data-copy="extPage">Copy</button></li>
-      <li>Turn on "Developer mode".</li>
-      <li><span>Press "Load unpacked" and choose the folder</span>
-        <code id="extPath"></code>
-        <button type="button" class="link" data-copy="extPath">Copy path</button>
-        <button type="button" class="link" id="folder">Show the folder</button>
-      </li>
-    </ol>
-    <p id="after">You do this once. The panel refreshes by itself.</p>
-    <div class="buttons" id="browsers"></div>
+  <section id="hero">
+    <p id="heroText"></p>
+    <h2 id="title"></h2>
+    <p id="sub"></p>
+    <button type="button" id="power" role="switch" aria-checked="false" disabled></button>
+    <ul id="checks"></ul>
   </section>
+  <p id="error" role="alert"></p>
 
+  <nav role="tablist" aria-label="Sections">
+    <button type="button" role="tab" data-view="place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg><span>Place</span></button>
+    <button type="button" role="tab" data-view="browser"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Sites</span></button>
+    <button type="button" role="tab" data-view="programs"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.500 6.500h.01M9.500 6.500h.01"/></svg><span>Programs</span></button>
+    <button type="button" role="tab" data-view="ip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/></svg><span>IP address</span></button>
+  </nav>
+
+  <div class="view" id="view-place" role="tabpanel">
+  <div class="head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg><div><h2>Choose a place</h2><p>Where sites and programs will see you.</p></div></div>
+  <form id="search" class="card">
+    <label>Where do you want to be? <input name="q" type="search" autocomplete="off" placeholder="City, street or coordinates"></label>
+    <button class="primary" id="find">Find</button>
+    <p class="muted">Or click the map.</p>
+    <ul id="results" hidden></ul>
+  </form>
+  <section id="places" class="card">
+    <h3>Saved places</h3>
+    <ul class="chips" id="placeList"></ul>
+    <form id="savePlace" class="inline">
+      <label>Save the current place as <input name="name" placeholder="Berlin office" autocomplete="off"></label>
+      <button>Save</button>
+    </form>
+  </section>
+  <section id="recent" class="card" hidden>
+    <h3>Recent</h3>
+    <ul class="chips"></ul>
+  </section>
+  <details class="more" id="exact">
+    <summary>Exact address, movement, time zone</summary>
   <form id="form">
     <div id="address">
       <div class="row">
@@ -64,21 +85,16 @@
       <label>Accuracy, m <input name="accuracy" type="number" min="0" max="10000" step="any" value="15"></label>
       <label>Repeat (seed) <input name="seed" inputmode="numeric" pattern="[0-9]*" placeholder="random"></label>
     </div>
-    <details>
-      <summary>Time zone and language</summary>
       <div class="row">
         <label>Time zone <input name="timezone" placeholder="from coordinates"></label>
         <label>Languages <input name="lang" placeholder="from country"></label>
       </div>
-    </details>
-    <p id="error" role="alert"></p>
     <div class="buttons">
       <button class="primary" id="apply">Apply place</button>
     </div>
   </form>
-
-  <section id="now" hidden>
-    <h2>Now</h2>
+  <div id="now" hidden>
+    <h3>What is given out now</h3>
     <p id="label"></p>
     <dl>
       <dt>Coordinates</dt><dd id="coords"></dd>
@@ -86,34 +102,78 @@
       <dt>Languages</dt><dd id="langs"></dd>
       <dt>Seed</dt><dd id="seed"></dd>
     </dl>
-  </section>
+  </div>
+  </details>
+  </div>
 
-  <section id="sites" hidden>
-    <h2>Where to use it</h2>
-    <p class="note" id="nowhere" hidden>The place is set but no tab uses it yet. Open a site here or turn on every tab.</p>
+  <div class="view" id="view-browser" role="tabpanel" hidden>
+  <div class="head"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><div><h2>Sites in the browser</h2><p>Turn the place on for all tabs or only for some sites.</p></div></div>
+  <section id="install" class="notice" hidden>
+    <h2 id="installTitle">Connect the extension</h2>
+    <p id="wrong" hidden>This browser cannot use the extension. Open the panel in one of these:</p>
+    <ol id="steps">
+      <li><span>Open the page</span> <code id="extPage">chrome://extensions</code> <button type="button" class="link" data-copy="extPage">Copy</button></li>
+      <li>Turn on "Developer mode".</li>
+      <li><span>Press "Load unpacked" and choose the folder</span>
+        <code id="extPath"></code>
+        <button type="button" class="link" data-copy="extPath">Copy path</button>
+        <button type="button" class="link" id="folder">Show the folder</button>
+      </li>
+    </ol>
+    <p id="after">You do this once. The panel refreshes by itself.</p>
+    <div class="buttons" id="browsers"></div>
+  </section>
+  <p class="note" id="placeFirst" hidden>Choose a place first, on the "Place" tab.</p>
+  <section id="sites" class="card" hidden>
+    <label class="switch"><input type="checkbox" id="all"> <span><b>Use this place in every tab</b><small>Reload pages that are already open. When off, only the sites you open below.</small></span></label>
+    <p id="tabs"></p>
     <form id="open">
-      <label>Site to test <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
+      <label>Or open just one site <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
       <button>Open</button>
     </form>
-    <label class="check"><input type="checkbox" id="all"> In every browser tab</label>
-    <p id="tabs"></p>
-    <button type="button" id="check">Check the override</button>
-    <p class="muted">Your IP address does not change: by it, a site sees your real country.</p>
+      <button type="button" id="check">Check what sites see</button>
   </section>
+    <details id="siteRules" class="more" hidden>
+      <summary>Different places for different sites</summary>
+      <ul class="rules" id="rules"></ul>
+      <form id="addRule" class="inline">
+        <label>Site <input name="host" placeholder="example.com" autocomplete="off" required></label>
+        <select name="mode" aria-label="What the site sees"></select>
+        <button>Add</button>
+      </form>
+      <label class="pair">Other sites
+        <select id="others"><option value="ask">Browser settings apply</option><option value="block">Block</option></select>
+      </label>
+      <p class="muted">While the override is off, sites with an assigned place are blocked: they never get real coordinates.</p>
+    </details>
+    <details id="firefoxBox" class="more" hidden>
+      <summary>Firefox, LibreWolf, Waterfox, Floorp, Zen</summary>
+      <label class="check"><input type="checkbox" id="firefoxOn"> Override location in these browsers</label>
+      <label class="pair"><span>Place</span> <select id="firefoxPlace"></select></label>
+      <p class="muted">Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.</p>
+    </details>
+  </div>
 
-  <section id="places">
-    <h2>Saved places</h2>
-    <form id="savePlace" class="inline">
-      <label>Name <input name="name" placeholder="Berlin office" autocomplete="off" required></label>
-      <button>Save the address from the form</button>
-    </form>
-    <ul class="rules" id="placeList"></ul>
-    <p class="muted">A saved place can be assigned to a site or program below.</p>
-  </section>
-
-  <section id="capsules">
-    <h2>A separate place for each app</h2>
-    <p class="muted">A capsule runs one app in isolation: its own window, sign-in, place, time zone and, if you like, proxy. All capsules can run at once.</p>
+  <div class="view" id="view-programs" role="tabpanel" hidden>
+  <div class="head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M6.500 6.500h.01M9.500 6.500h.01"/></svg><div><h2>Installed programs</h2><p>Give the place to programs outside the browser.</p></div></div>
+    <div id="gpsBox" class="card" hidden>
+      <label class="switch"><input type="checkbox" id="gps"> <span><b>Use this place in Windows programs</b><small>Works for programs that ask Windows for the location.</small></span></label>
+      <p class="muted">Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. While the override is off, Windows may report the real location.</p>
+      <div id="frontBox">
+        <h3>Own place for a program</h3>
+        <form id="addFront" class="inline">
+          <label>Program <input name="program" list="openPrograms" placeholder="maps.exe" autocomplete="off" required></label>
+          <datalist id="openPrograms"></datalist>
+          <select name="place" aria-label="Place"></select>
+          <button>Add</button>
+        </form>
+        <ul class="rules" id="fronts"></ul>
+        <p class="muted">The place changes when you switch to that program's window. Programs in the background see the place of the active window.</p>
+      </div>
+    </div>
+  <details id="capsules" class="more">
+      <summary>Several places at the same time</summary>
+    <p class="muted">Each app opens in its own separate window (a capsule) with its own place, sign-in and, if you like, proxy. For example, two accounts in two countries.</p>
     <form id="addCapsule">
       <div class="row">
         <label>App name <input name="name" placeholder="Telegram, Berlin" autocomplete="off" required></label>
@@ -128,40 +188,9 @@
       <button>Create capsule</button>
     </form>
     <ul class="rules capsules" id="capsuleList"></ul>
-  </section>
-
-  <section id="routes">
-    <h2>A separate IP for each program</h2>
-    <p class="muted">Works like a VPN with split tunnelling: ordinary installed programs go out through the proxy or WireGuard server you choose, the rest use your normal connection.</p>
-    <p class="note" id="noEngine" hidden>This needs the free program sing-box 1.14 or later. <a href="https://github.com/SagerNet/sing-box/releases/latest" target="_blank" rel="noreferrer">Download it</a> and put it next to Geoshift, then reload the panel.</p>
-    <form id="addRoute">
-      <label>Program <input name="program" placeholder="Telegram.exe" autocomplete="off" required></label>
-      <label>Proxy address or WireGuard file text <textarea name="via" rows="3" placeholder="socks5://login:password@host:port" autocomplete="off" spellcheck="false" required></textarea></label>
-      <button>Add program</button>
-    </form>
-    <ul class="rules" id="routeList"></ul>
-    <button type="button" id="routing" disabled>Start routing</button>
-    <p id="routeStatus"></p>
-    <p class="muted">Administrator confirmation is needed at each start. When you stop routing or close Geoshift, programs return to your real address.</p>
-  </section>
-
-  <section id="who">
-    <h2>Who sees my location</h2>
-    <div id="siteRules" hidden>
-      <h3>Sites in this browser</h3>
-      <ul class="rules" id="rules"></ul>
-      <form id="addRule" class="inline">
-        <label>Site <input name="host" placeholder="example.com" autocomplete="off" required></label>
-        <select name="mode" aria-label="What the site sees"></select>
-        <button>Add</button>
-      </form>
-      <label class="pair">Other sites
-        <select id="others"><option value="ask">Browser settings apply</option><option value="block">Block</option></select>
-      </label>
-      <p class="muted">While the override is off, sites with an assigned place are blocked: they never get real coordinates.</p>
-    </div>
-    <div>
-      <h3>Programs with GPS support</h3>
+  </details>
+    <details class="more">
+      <summary>Programs that read a GPS receiver</summary>
       <form id="addFeed" class="inline">
         <label>COM or TCP port <input name="target" list="ports" placeholder="COM5 or 10110" autocomplete="off" required></label>
         <datalist id="ports"></datalist>
@@ -170,31 +199,9 @@
       </form>
       <ul class="rules" id="feeds"></ul>
       <p class="muted">Each program gets its own port and place. In the program, choose a GPS receiver (NMEA) on that port.</p>
-    </div>
-    <div id="firefoxBox" hidden>
-      <h3>Firefox, LibreWolf, Waterfox, Floorp, Zen</h3>
-      <label class="check"><input type="checkbox" id="firefoxOn"> Override location in these browsers</label>
-      <label class="pair"><span>Place</span> <select id="firefoxPlace"></select></label>
-      <p class="muted">Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.</p>
-    </div>
-    <div id="gpsBox" hidden>
-      <h3>Virtual GPS for all of Windows</h3>
-      <label class="check"><input type="checkbox" id="gps"> Give the current place to every program that asks Windows</label>
-      <p class="muted">Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. While the override is off, Windows may report the real location.</p>
-      <div id="frontBox">
-        <h3>The place follows the active window</h3>
-        <form id="addFront" class="inline">
-          <label>Program <input name="program" list="openPrograms" placeholder="maps.exe" autocomplete="off" required></label>
-          <datalist id="openPrograms"></datalist>
-          <select name="place" aria-label="Place"></select>
-          <button>Add</button>
-        </form>
-        <ul class="rules" id="fronts"></ul>
-        <p class="muted">When you switch to a listed program, Windows gets that program's place; for the others, the current one. Programs in the background see the place of the active window. Works through the virtual GPS above.</p>
-      </div>
-    </div>
-    <div id="winRules" hidden>
-      <h3>Windows programs</h3>
+    </details>
+    <details id="winRules" class="more" hidden>
+      <summary>Who may see the location in Windows</summary>
       <p id="winNote" class="note" hidden></p>
       <label class="check"><input type="checkbox" data-target="device"> Location on this computer (needs administrator rights)</label>
       <label class="check"><input type="checkbox" data-target="user"> Apps may access location</label>
@@ -203,13 +210,26 @@
       <details id="recentBox"><summary>Classic programs that asked for it</summary><ul class="rules" id="asked"></ul></details>
       <button type="button" class="link" id="settings">Open Windows settings</button>
       <p class="muted">Without virtual GPS, these programs see the real place. For different places at the same moment, create a capsule with the web or Android version of the app.</p>
-    </div>
-  </section>
+    </details>
+  </div>
 
-  <section id="recent" hidden>
-    <h2>Recent</h2>
-    <ul></ul>
+  <div class="view" id="view-ip" role="tabpanel" hidden>
+  <div class="head"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/></svg><div><h2>IP address</h2><p>Your country on the internet, separate from the place on the map.</p></div></div>
+  <section id="routes" class="card">
+    <p class="lead">Send a program, your browser too, through your own proxy or VPN server in the country you need.</p>
+    <p class="note" id="noEngine" hidden>This needs the free program sing-box 1.14 or later. <a href="https://github.com/SagerNet/sing-box/releases/latest" target="_blank" rel="noreferrer">Download it</a> and put it next to Geoshift, then reload the panel.</p>
+    <form id="addRoute">
+      <label>Program <input name="program" placeholder="Telegram.exe" autocomplete="off" required></label>
+      <label>Proxy address or WireGuard file text <textarea name="via" rows="3" placeholder="socks5://login:password@host:port" autocomplete="off" spellcheck="false" required></textarea></label>
+      <button>Add program</button>
+    </form>
+    <h3 id="routeTitle">Programs with their own IP</h3>
+    <ul class="rules" id="routeList"></ul>
+    <button type="button" id="routing" class="primary" disabled>Start routing</button>
+    <p id="routeStatus"></p>
+    <p class="muted">Administrator confirmation is needed at each start. When you stop routing or close Geoshift, programs return to your real address.</p>
   </section>
+  </div>
 </main>
 <div id="map" aria-label="Map"></div>
 <script src="i18n.js"></script>
