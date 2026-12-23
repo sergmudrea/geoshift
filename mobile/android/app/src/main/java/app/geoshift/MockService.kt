@@ -19,6 +19,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import org.json.JSONObject
 
 /**
  * Feeds Android's own mock location providers, so every app on the phone sees the place.
@@ -31,6 +32,9 @@ class MockService : Service() {
     private val manager by lazy { getSystemService(LocationManager::class.java) }
     private val active = mutableListOf<String>()
     private var track: Track? = null
+    /** Places of separate apps while they are on the screen. / Места отдельных приложений, пока они на экране. */
+    private var tracks = mapOf<String, Track>()
+    private var openApp: OpenApp? = null
     private var started = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -42,7 +46,11 @@ class MockService : Service() {
         }
         showNotification()
         try {
-            track = Track.parse(intent.getStringExtra("request")!!)
+            val request = JSONObject(intent.getStringExtra("request")!!)
+            track = Track.parse(request)
+            val apps = request.optJSONObject("apps") ?: JSONObject()
+            tracks = apps.keys().asSequence().associateWith { Track.parse(apps.getJSONObject(it)) }
+            openApp = if (tracks.isNotEmpty() && OpenApp.allowed(this)) openApp ?: OpenApp(this) else null
             if (active.isEmpty()) addProviders()
             started = SystemClock.elapsedRealtime()
             State.set(running = true)
@@ -86,10 +94,12 @@ class MockService : Service() {
 
     private val tick = object : Runnable {
         override fun run() {
-            val fix = track?.at((SystemClock.elapsedRealtime() - started) / 1000.0) ?: return
+            val app = openApp?.name()
+            val own = tracks[app]
+            val fix = (own ?: track)?.at((SystemClock.elapsedRealtime() - started) / 1000.0) ?: return
             try {
                 for (name in active) manager.setTestProviderLocation(name, location(name, fix))
-                State.set(running = true, fix = fix)
+                State.set(running = true, fix = fix, app = if (own != null) app else null)
                 handler.postDelayed(this, 1000)
             } catch (e: Exception) {
                 fail(e.message) // the permission was taken away / разрешение отозвали
@@ -132,12 +142,15 @@ class MockService : Service() {
         var running = false; private set
         var fix: Fix? = null; private set
         var error: String? = null; private set
+        /** App whose own place is given now. / Приложение, чьё место отдаётся сейчас. */
+        var app: String? = null; private set
         var listener: (() -> Unit)? = null
 
-        fun set(running: Boolean, fix: Fix? = null, error: String? = null) {
+        fun set(running: Boolean, fix: Fix? = null, error: String? = null, app: String? = null) {
             this.running = running
             this.fix = fix
             this.error = error
+            this.app = app
             listener?.invoke()
         }
     }

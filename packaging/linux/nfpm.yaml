@@ -11,3 +11,10 @@ contents:
   - { src: packaging/linux/geoshift.desktop, dst: /usr/share/applications/geoshift.desktop }
   - { src: packaging/linux/geoshift.png, dst: /usr/share/icons/hicolor/256x256/apps/geoshift.png }
 depends: [ca-certificates, xdg-utils]
+# A separate place for a Linux program needs dbus-daemon; Arch always has it.
+# Своё место программе Linux требует dbus-daemon; в Arch он есть всегда.
+overrides:
+  deb:
+    recommends: [dbus-daemon]
+  rpm:
+    recommends: [dbus-daemon]

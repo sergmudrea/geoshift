@@ -63,8 +63,7 @@ class Track(
         private const val METERS = 111195.0
         private const val RAD = PI / 180
 
-        fun parse(json: String): Track {
-            val o = JSONObject(json)
+        fun parse(o: JSONObject): Track {
             val points = o.optJSONArray("line")
             val line = List(points?.length() ?: 0) { points!!.getJSONArray(it).run { getDouble(0) to getDouble(1) } }
             val (lat, lon) = o.getDouble("lat") to o.getDouble("lon")

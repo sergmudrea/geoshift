@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 env:
-  VERSION: 0.6.1
+  VERSION: 0.7.0
   # Files go to a draft release: only the owner sees it until it is published.
   # Файлы попадают в черновик релиза: до публикации его видит только владелец.
   UPLOAD: ${{ startsWith(github.ref, 'refs/heads/release/') }}
@@ -87,10 +87,24 @@ jobs:
           $w.Start()
           foreach ($i in 1..40) { Start-Sleep 1; $at = $w.Position.Location; if (!$at.IsUnknown -and [math]::Abs($at.Latitude - 52.5) -lt 0.01) { break } }
           "Windows says: $at"
+          # The place follows the active window. / Место следует за активным окном.
+          $s = Post '/api/places' @{ name = 'Tokyo'; request = @{ place = @{ lat = 35.65; lon = 139.7; lang = 'ja' } } }
+          $tokyo = $s.places.PSObject.Properties.Name | Select-Object -First 1
+          Post '/api/fronts' @{ program = 'notepad.exe'; place = $tokyo } | Out-Null
+          function Seen($lat) { foreach ($i in 1..40) { Start-Sleep -Milliseconds 500; $script:at = $w.Position.Location; if ([math]::Abs($script:at.Latitude - $lat) -lt 0.01) { return $true } }; $false }
+          $shell = New-Object -ComObject WScript.Shell
+          $clock = [Diagnostics.Stopwatch]::StartNew()
+          Start-Process notepad.exe; Start-Sleep 1; $null = $shell.AppActivate('Notepad')
+          $inTokyo = Seen 35.65
+          "windows: $((Invoke-RestMethod "$u/api/programs").list -join ', '); rule: $((Invoke-RestMethod "$u/api/state").front)"
+          "Notepad is active: $at, $($clock.ElapsedMilliseconds) ms"
+          Stop-Process -Name notepad; $clock.Restart()
+          $back = Seen 52.5
+          "Notepad is closed: $at, $($clock.ElapsedMilliseconds) ms"
           $g2 = Post '/api/gps' @{ target = 'gps'; allow = $false }
           "driver: $($g2 | ConvertTo-Json -Compress)"
           Post '/api/quit' @{} | Out-Null
-          if ($at.IsUnknown -or [math]::Abs($at.Longitude - 13.4) -gt 0.01 -or $g2.installed) { exit 1 }
+          if (!$inTokyo -or !$back -or $at.IsUnknown -or [math]::Abs($at.Longitude - 13.4) -gt 0.01 -or $g2.installed) { exit 1 }
       - if: env.UPLOAD == 'true'
         run: gh release upload "v$env:VERSION" (Get-Item dist\*.zip).FullName --clobber
 
@@ -112,6 +126,8 @@ jobs:
           sudo pkill -INT -x geoshift; sleep 2
           grep -q '52[.,][45]' /tmp/where
           test ! -e /etc/geolocation
+      - name: Two programs, two places
+        run: sh tests/geoclue.sh target/debug/geoshift
 
   freebsd:
     needs: draft

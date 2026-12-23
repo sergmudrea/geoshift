@@ -27,6 +27,16 @@
   </form>
   <div class="row" id="main"><button type="button" id="toggle" class="primary" disabled></button><button type="button" id="save" disabled></button></div>
   <ul id="saved"></ul>
+  <section id="apps" hidden>
+    <h2 id="appsTitle"></h2>
+    <p id="appsText"></p>
+    <form id="addApp">
+      <select id="app"></select>
+      <select id="appPlace"></select>
+      <button id="addAppButton"></button>
+    </form>
+    <ul id="appList"></ul>
+  </section>
 </main>
 <script src="leaflet.js"></script>
 <script src="app.js"></script>

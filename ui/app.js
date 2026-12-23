@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const form = $("form");
-let state = { on: false, main: null, places: {}, feeds: [], capsules: [], routes: [], routing: "" };
+let state = { on: false, main: null, places: {}, feeds: [], capsules: [], fronts: [], routes: [], routing: "" };
 let ext = null;        // the extension's answer or null / ответ расширения или null
 let picked = null;     // a point picked on the map / точка, выбранная на карте
 let rev = null;
@@ -203,6 +203,10 @@ capsuleForm.kind.onchange = async () => {
   capsuleForm.target.value = "";
   $("proxyBox").hidden = !web;
   hints(web ? webApps : []);
+  if (kind === "program") {
+    $("targetText").textContent = tr("Command", "Команда");
+    capsuleForm.target.placeholder = "gnome-maps";
+  }
   if (web) return;
   const found = await api(`/api/devices/${kind}`).catch(fail);
   if (!found || capsuleForm.kind.value !== kind) return;
@@ -262,6 +266,32 @@ function showRoutes() {
   }));
 }
 
+// ---------- place of the active window / место активного окна ----------
+$("addFront").onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  if (await act("/api/fronts", { program: f.program.value, place: f.place.value })) f.program.value = "";
+};
+$("addFront").program.onfocus = async () => {
+  const v = await api("/api/programs").catch(() => null);
+  if (v) $("openPrograms").replaceChildren(...v.list.map(p => new Option(p)));
+};
+let shownFronts = "";
+function showFronts() {
+  const key = JSON.stringify([state.fronts, state.front, Object.entries(state.places).map(([id, p]) => [id, p.name])]);
+  if (key === shownFronts) return;
+  shownFronts = key;
+  choices($("addFront").place, $("addFront").place.value, false);
+  $("fronts").replaceChildren(...state.fronts.map(r => {
+    const select = document.createElement("select"), now = document.createElement("small");
+    choices(select, r.place, false);
+    select.setAttribute("aria-label", tr(`Place for ${r.program}`, `Место для ${r.program}`));
+    select.onchange = () => act("/api/fronts", { program: r.program, place: select.value });
+    now.textContent = r.id === state.front ? tr("active", "активна") : "";
+    return item(r.program, now, select, button(tr("Remove", "Убрать"), tr(`Remove ${r.program}`, `Убрать ${r.program}`), () => act("/api/fronts/remove", { id: r.id })));
+  }));
+}
+
 // ---------- virtual GPS / виртуальный GPS ----------
 function showGps(g) {
   $("gpsBox").hidden = !g.available;
@@ -309,6 +339,7 @@ function show(full) {
   showPlaces();
   showCapsules();
   showRoutes();
+  showFronts();
   if (!on) {
     rev = null;
     street.setLatLngs([]);
@@ -473,6 +504,7 @@ for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () =
     $("extPath").textContent = info.extension;
     $("noEngine").hidden = !!info.engine;
     $("routes").hidden = info.os === "freebsd";
+    if (info.os !== "linux") capsuleForm.kind.querySelector("[value=program]").remove();
     $("browsers").replaceChildren(...info.browsers.filter(b => b.engine === "chromium").map(b =>
       button(b.name, tr(`Open the panel in ${b.name}`, `Открыть панель в ${b.name}`), () => api("/api/browser", { id: b.exe }).catch(fail))));
     $("ports").replaceChildren(...info.ports.map(p => new Option(p)));

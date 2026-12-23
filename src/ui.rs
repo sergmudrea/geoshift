@@ -2,7 +2,7 @@
 //! Панель управления: локальный веб-сервер и состояние, которое читает расширение браузера.
 
 use crate::{
-    browser, capsule, check, data_dir,
+    browser, capsule, check, data_dir, front,
     geo::{Geocoder, Place, Point},
     lang, mozilla, nmea, route,
     profile::Profile,
@@ -187,6 +187,7 @@ struct Config {
     firefox: Option<String>,
     capsules: Vec<capsule::Config>,
     routes: Vec<route::Route>,
+    fronts: Vec<front::Rule>,
 }
 
 struct Capsule {
@@ -206,6 +207,9 @@ struct Inner {
     firefox: Option<String>,
     capsules: Vec<Capsule>,
     routes: Vec<route::Route>,
+    fronts: Vec<front::Rule>,
+    /// Rule of the active window now. / Правило активного окна сейчас.
+    front: Option<String>,
 }
 
 impl Inner {
@@ -217,6 +221,18 @@ impl Inner {
         }
     }
 
+    /// Point for the system: the active window's place, otherwise the current one.
+    /// Точка для системы: место активного окна, иначе текущее.
+    fn system(&mut self, program: Option<&str>) -> Option<(String, Fix)> {
+        let rule = program.and_then(|p| front::find(&self.fronts, p)).cloned();
+        self.front = rule.as_ref().map(|r| r.id.clone());
+        // A place that has not loaded yet is no reason to give out the real one.
+        // Место ещё не загрузилось — это не повод отдавать настоящее.
+        let id = rule.map(|r| r.place).filter(|p| self.live.contains_key(p)).unwrap_or("main".into());
+        let fix = self.place(&id)?.fix();
+        Some((id, fix))
+    }
+
     fn store(&self) -> Result<()> {
         let c = Config {
             places: self.saved.clone(),
@@ -225,6 +241,7 @@ impl Inner {
             firefox: self.firefox.clone(),
             capsules: self.capsules.iter().map(|c| c.config.clone()).collect(),
             routes: self.routes.clone(),
+            fronts: self.fronts.clone(),
         };
         fs::create_dir_all(data_dir())?;
         route::write_private(&data_dir().join("config.json"), &serde_json::to_string_pretty(&c)?).context(s!("could not save settings", "не сохранились настройки"))
@@ -250,6 +267,7 @@ impl App {
             i.lang = c.lang;
             i.firefox = c.firefox;
             i.routes = c.routes;
+            i.fronts = c.fronts;
             i.capsules = c.capsules.into_iter().map(|config| Capsule { config, handle: Default::default() }).collect();
         }
         for f in c.feeds {
@@ -301,7 +319,7 @@ impl App {
             })
             .collect();
         let routes: Vec<_> = i.routes.iter().map(route::Route::public).collect();
-        json!({"routes": routes, "routing": route::status(&route_dir()), "capsules": capsules, "app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
+        json!({"fronts": i.fronts, "front": i.front, "routes": routes, "routing": route::status(&route_dir()), "capsules": capsules, "app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
     }
 
     fn start(&self, s: Start) -> Result<()> {
@@ -339,6 +357,7 @@ impl App {
     fn remove_place(&self, id: &str) -> Result<()> {
         let mut i = self.inner.lock().unwrap();
         i.saved.retain(|p| p.id != id);
+        i.fronts.retain(|r| r.place != id);
         i.live.remove(id);
         i.feeds.retain(|f| {
             let keep = f.config.place != id;
@@ -393,6 +412,23 @@ impl App {
     fn remove_route(&self, id: &str) -> Result<()> {
         let mut i = self.inner.lock().unwrap();
         i.routes.retain(|r| r.id != id);
+        i.store()
+    }
+
+    fn save_front(&self, mut r: front::Rule) -> Result<()> {
+        r.check()?;
+        let mut i = self.inner.lock().unwrap();
+        if r.place != "main" && !i.saved.iter().any(|p| p.id == r.place) {
+            bail!("{}", s!("no such place", "такого места нет"));
+        }
+        let old = i.fronts.iter().position(|o| o.program.eq_ignore_ascii_case(&r.program));
+        match old {
+            Some(n) => i.fronts[n].place = r.place,
+            None => {
+                r.id = format!("f{}", next_id());
+                i.fronts.push(r);
+            }
+        }
         i.store()
     }
 
@@ -620,6 +656,12 @@ fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value
         }
         "/api/places" => done(read(req).and_then(|s| app.save_place(s))),
         "/api/places/remove" => done(read(req).and_then(|i: Id| app.remove_place(&i.id))),
+        "/api/fronts" => done(read(req).and_then(|r| app.save_front(r))),
+        "/api/fronts/remove" => done(read(req).and_then(|x: Id| {
+            let mut i = app.inner.lock().unwrap();
+            i.fronts.retain(|r| r.id != x.id);
+            i.store()
+        })),
         "/api/routes" => done(read(req).and_then(|x| app.save_route(x))),
         "/api/routes/remove" => done(read(req).and_then(|i: Id| app.remove_route(&i.id))),
         "/api/routes/start" => {
@@ -722,7 +764,8 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
         "/check/sw.js" => (JS, check::SW.into()),
         "/check/lang" => ("text/plain", header(req, "Accept-Language").into()),
         "/api/state" => (JSON, app.state().to_string().into()),
-        "/api/devices/android" | "/api/devices/simulator" | "/api/devices/iphone" => {
+        "/api/programs" => (JSON, json!({"list": front::open()}).to_string().into()),
+        "/api/devices/program" | "/api/devices/android" | "/api/devices/simulator" | "/api/devices/iphone" => {
             let v = match capsule::devices(path.rsplit('/').next().unwrap_or("")) {
                 Ok(list) => json!({"list": list}),
                 Err(e) => json!({"list": [], "error": format!("{e:#}")}),
@@ -794,10 +837,17 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
     let app = App::new(geocoder);
     let a = app.clone();
     thread::spawn(move || {
+        // A new window gets its place at once, the point itself moves every second.
+        // Новое окно сразу получает своё место, а сама точка обновляется раз в секунду.
+        let (mut last, mut written) = (None, Instant::now() - Duration::from_secs(1));
         while cfg!(windows) && !STOP.load(Ordering::Relaxed) {
-            let fix = a.inner.lock().unwrap().place("main").map(Live::fix);
-            access::gps_write(fix);
-            thread::sleep(Duration::from_secs(1));
+            let now = a.inner.lock().unwrap().system(front::active().as_deref());
+            let id = now.as_ref().map(|(id, _)| id.clone());
+            if id != last || written.elapsed() >= Duration::from_secs(1) {
+                access::gps_write(now.map(|(_, fix)| fix));
+                (last, written) = (id, Instant::now());
+            }
+            thread::sleep(Duration::from_millis(200));
         }
     });
     while !STOP.load(Ordering::Relaxed) {
@@ -820,6 +870,25 @@ mod tests {
     fn ids_never_repeat() {
         let ids: std::collections::HashSet<_> = (0..1000).map(|_| next_id()).collect();
         assert_eq!(ids.len(), 1000);
+    }
+
+    #[test]
+    fn system_place_follows_the_window() {
+        let live = |lat: f64| {
+            let p: Start = serde_json::from_value(json!({"place": {"lat": lat, "lon": 10.0}, "accuracy": 0.0})).unwrap();
+            Live::new("http://127.0.0.1:9", &p).unwrap()
+        };
+        let mut i = Inner { on: true, main: Some(live(1.0)), ..Default::default() };
+        i.live.insert("p1".into(), live(2.0));
+        let rule = |id: &str, program: &str, place: &str| front::Rule { id: id.into(), program: program.into(), place: place.into() };
+        i.fronts = vec![rule("f1", "maps.exe", "p1"), rule("f2", "late.exe", "p9")];
+        let mut lat = |p| i.system(p).map(|(_, f)| f.point.lat);
+        assert_eq!(lat(Some(r"C:\maps.exe")), Some(2.0));
+        assert_eq!(lat(Some(r"C:\other.exe")), Some(1.0));
+        assert_eq!(lat(Some(r"C:\late.exe")), Some(1.0));
+        assert_eq!(lat(None), Some(1.0));
+        i.on = false;
+        assert!(i.system(Some(r"C:\maps.exe")).is_none());
     }
 
     #[test]

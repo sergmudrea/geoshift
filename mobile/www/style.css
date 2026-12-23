@@ -24,7 +24,14 @@ button:disabled { opacity: .5; }
 .row label input { margin-top: 4px; }
 #notice { padding: 12px; border-radius: 10px; background: light-dark(#fff3dc, #33290f); }
 #notice button { margin-top: 8px; display: block; }
-#saved { list-style: none; margin: 0; padding: 0; }
-#saved li { display: flex; border-top: 1px solid var(--line); }
-#saved button { border: 0; background: none; color: var(--accent); }
+#apps h2 { margin: 6px 0 4px; font-size: 17px; }
+#appsText { font-size: 14px; color: var(--muted); }
+#addApp { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+#addApp button { flex: 1 0 100%; }
+select { flex: 1 1 40%; min-width: 0; min-height: 48px; padding: 8px 12px; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+#appList li.now span { font-weight: 600; }
+#appList span { flex: 1; align-self: center; overflow-wrap: anywhere; }
+#saved, #appList { list-style: none; margin: 0; padding: 0; }
+#saved li, #appList li { display: flex; border-top: 1px solid var(--line); }
+#saved button, #appList button { border: 0; background: none; color: var(--accent); }
 #saved button:first-child { flex: 1; text-align: left; padding-left: 0; }

@@ -1,6 +1,6 @@
 [package]
 name = "geoshift"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Location simulator for testing: browsers, NMEA/GPX feeds, Windows location settings"
@@ -26,6 +26,10 @@ ureq = { version = "3", default-features = false, features = ["native-tls"] }
 
 [target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+zbus = "5"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

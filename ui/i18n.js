@@ -73,7 +73,7 @@ const RU = {
   "Show the folder": "Показать папку",
   "Override location in these browsers": "Подменять место в этих браузерах",
   "Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.": "После переключения перезапустите браузер. Место одно на все сайты, меняются только координаты: пояс и язык остаются настоящими.",
-  "Without virtual GPS, these programs see the real place. For a separate place, create a capsule with the web or Android version of the app.": "Без виртуального GPS эти программы видят настоящее место. Чтобы задать отдельное, создайте капсулу с веб- или Android-версией приложения.",
+  "Without virtual GPS, these programs see the real place. For different places at the same moment, create a capsule with the web or Android version of the app.": "Без виртуального GPS эти программы видят настоящее место. Чтобы разные места действовали одновременно, создайте капсулу с веб- или Android-версией приложения.",
   "A separate place for each app": "Своё место каждому приложению",
   "A capsule runs one app in isolation: its own window, sign-in, place, time zone and, if you like, proxy. All capsules can run at once.": "Капсула запускает одно приложение отдельно от остальных: своё окно, вход в аккаунт, место, пояс и при желании прокси. Все капсулы могут работать одновременно.",
   "App name": "Название",
@@ -85,6 +85,9 @@ const RU = {
   "Proxy": "Прокси",
   "Create capsule": "Создать капсулу",
   "Connected iPhone": "Подключённый iPhone",
+  "Linux program": "Программа Linux",
+  "The place follows the active window": "Место за активным окном",
+  "When you switch to a listed program, Windows gets that program's place; for the others, the current one. Programs in the background see the place of the active window. Works through the virtual GPS above.": "Когда вы переключаетесь на программу из списка, Windows получает её место, для остальных — текущее. Программы в фоне видят место активного окна. Работает через виртуальный GPS выше.",
   "Quit": "Закрыть программу",
   "A separate IP for each program": "Свой IP каждой программе",
   "Works like a VPN with split tunnelling: ordinary installed programs go out through the proxy or WireGuard server you choose, the rest use your normal connection.": "Работает как VPN с разделением трафика: обычные установленные программы выходят через выбранный вами прокси или сервер WireGuard, остальные — через ваше обычное подключение.",
@@ -98,7 +101,7 @@ const RU = {
   "Administrator confirmation is needed at each start. When you stop routing or close Geoshift, programs return to your real address.": "При каждом включении нужно подтверждение администратора. Когда вы выключите это или закроете Geoshift, программы вернутся к настоящему адресу.",
   "Virtual GPS for all of Windows": "Виртуальный GPS для всей Windows",
   "Give the current place to every program that asks Windows": "Давать текущее место всем программам, которые спрашивают его у Windows",
-  "Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. The place is the same for all programs. While the override is off, Windows may report the real location.": "Устанавливает драйвер и сертификат только для этого компьютера, Windows спросит подтверждение. Выключение удаляет и то и другое. Место одно на все программы. Когда подмена выключена, Windows может сообщать настоящее место."
+  "Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. While the override is off, Windows may report the real location.": "Устанавливает драйвер и сертификат только для этого компьютера, Windows спросит подтверждение. Выключение удаляет и то и другое. Когда подмена выключена, Windows может сообщать настоящее место."
 };
 const isRu = document.documentElement.lang === "ru";
 const tr = (en, ru) => isRu ? ru : en;

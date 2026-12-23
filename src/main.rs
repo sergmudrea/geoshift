@@ -6,7 +6,10 @@ mod browser;
 mod capsule;
 mod elevate;
 mod check;
+mod front;
 mod geo;
+#[cfg(target_os = "linux")]
+mod geoclue;
 mod mozilla;
 mod nmea;
 mod profile;

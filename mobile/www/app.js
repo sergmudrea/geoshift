@@ -91,19 +91,27 @@ $("search").onsubmit = async e => {
   $("find").disabled = false;
 };
 
-function notice(text, button) {
+let setup = "settings";
+function notice(text, button, cmd = "settings") {
+  setup = cmd;
   $("notice").hidden = !text;
   $("notice").firstElementChild.textContent = text;
   $("setup").hidden = !button;
   $("setup").textContent = button ?? "";
 }
-$("setup").onclick = () => native({ cmd: "settings" });
+$("setup").onclick = () => native({ cmd: setup });
 
 const request = () => ({
   name: place.name, lat: place.lat, lon: place.lon, line: place.line ?? [], offset: place.offset ?? 0,
   speed: Math.min(1000, Math.max(0, +$("speed").value || 0)), accuracy: Math.min(10000, Math.max(0, +$("accuracy").value || 0)),
 });
-const send = () => native({ cmd: "start", ...request() });
+// Places of separate apps travel with the main one. / Места отдельных приложений уходят вместе с основным.
+function appPlaces() {
+  const places = Object.fromEntries(load().map(p => [p.name, p])), out = {};
+  for (const r of rules()) if (places[r.place]) out[r.app] = { ...places[r.place], line: places[r.place].line ?? [], speed: request().speed, accuracy: request().accuracy };
+  return out;
+}
+const send = () => native({ cmd: "start", ...request(), apps: ios ? {} : appPlaces() });
 $("toggle").onclick = () => running ? native({ cmd: "stop" }) : send();
 $("speed").onchange = $("accuracy").onchange = () => { if (running) send(); };
 $("site").onsubmit = e => {
@@ -124,16 +132,60 @@ function saved(list) {
     use.textContent = p.name;
     use.onclick = () => choose(p);
     del.textContent = tr("Delete", "Удалить");
-    del.onclick = () => saved(load().filter((_, k) => k !== i));
+    del.onclick = () => {
+      saved(load().filter((_, k) => k !== i));
+      if (!load().some(q => q.name === p.name)) setRules(rules().filter(r => r.place !== p.name));
+    };
     li.append(use, del);
     return li;
   }));
+  $("appPlace").replaceChildren(...all.map(p => new Option(p.name)));
+  $("addAppButton").disabled = !all.length;
 }
 $("save").onclick = () => saved([place, ...load().filter(p => p.name !== place.name)].slice(0, 20));
+
+// ---------- place of the open app, Android only / место открытого приложения, только Android ----------
+$("apps").hidden = !window.GeoshiftAndroid;
+$("appsTitle").textContent = tr("The place follows the open app", "Место за открытым приложением");
+$("appsText").textContent = tr("While a listed app is on the screen, the phone is at that app's place; otherwise at the place chosen above. Save places first.",
+  "Пока приложение из списка на экране, телефон находится в его месте, иначе — в месте, выбранном выше. Сначала сохраните места.");
+$("addAppButton").textContent = tr("Add app", "Добавить приложение");
+$("app").setAttribute("aria-label", tr("App", "Приложение"));
+$("appPlace").setAttribute("aria-label", tr("Place", "Место"));
+const rules = () => { try { return JSON.parse(localStorage.apps ?? "[]"); } catch { return []; } };
+let current = null, usage = true;
+function setRules(list) {
+  try { localStorage.apps = JSON.stringify(list); } catch {}
+  showRules();
+  if (running) send();
+}
+function showRules() {
+  $("appList").replaceChildren(...rules().map(r => {
+    const li = document.createElement("li"), text = document.createElement("span"), del = document.createElement("button");
+    text.textContent = `${r.name}: ${r.place}`;
+    li.classList.toggle("now", r.app === current);
+    del.type = "button";
+    del.textContent = tr("Remove", "Убрать");
+    del.onclick = () => setRules(rules().filter(x => x.app !== r.app));
+    li.append(text, del);
+    return li;
+  }));
+}
+$("addApp").onsubmit = e => {
+  e.preventDefault();
+  const o = $("app").selectedOptions[0], where = $("appPlace").value;
+  if (!o || !where) return;
+  setRules([...rules().filter(r => r.app !== o.value), { app: o.value, name: o.textContent, place: where }]);
+  if (!usage) native({ cmd: "usage" }); // Android opens the page where the access is given / Android откроет страницу, где дают доступ
+};
+window.onApps = list => $("app").replaceChildren(...list.map(([id, name]) => new Option(name, id)));
 
 // Called by the native side. / Вызывает нативная часть.
 window.onNative = s => {
   running = s.running;
+  if (s.usage === true && !usage && running && rules().length) { usage = true; send(); }
+  usage = s.usage !== false;
+  if (current !== (s.app ?? null)) { current = s.app ?? null; showRules(); }
   $("toggle").textContent = running ? tr("Stop", "Остановить") : tr("Start", "Включить");
   $("toggle").classList.toggle("on", running);
   if (running && s.lat !== undefined) dot.setLatLng([s.lat, s.lon]).addTo(map);
@@ -141,9 +193,15 @@ window.onNative = s => {
     "Allow Geoshift to set the location: Developer options, then \"Select mock location app\", then Geoshift.",
     "Разрешите Geoshift задавать место: «Для разработчиков», затем «Выбрать приложение для фиктивных местоположений», затем Geoshift."),
     tr("Open settings", "Открыть настройки"));
+  else if (s.usage === false && rules().length) notice(tr(
+    "To know which app is open, Geoshift needs usage access: find Geoshift in the list and allow it.",
+    "Чтобы знать, какое приложение открыто, Geoshift нужен доступ к истории использования: найдите Geoshift в списке и разрешите."),
+    tr("Open settings", "Открыть настройки"), "usage");
   else if (s.error) notice(s.error);
   else if (!$("setup").hidden) notice("");
 };
 onNative({ running: false });
 saved();
+showRules();
+if (window.GeoshiftAndroid) native({ cmd: "apps" });
 native({ cmd: "ready" });

@@ -104,7 +104,7 @@
     <form id="addCapsule">
       <div class="row">
         <label>App name <input name="name" placeholder="Telegram, Berlin" autocomplete="off" required></label>
-        <label>Type <select name="kind"><option value="web">Web app</option><option value="android">Android emulator</option><option value="simulator">iOS Simulator</option><option value="iphone">Connected iPhone</option></select></label>
+        <label>Type <select name="kind"><option value="web">Web app</option><option value="android">Android emulator</option><option value="simulator">iOS Simulator</option><option value="iphone">Connected iPhone</option><option value="program">Linux program</option></select></label>
       </div>
       <label><span id="targetText">App address</span> <input name="target" list="apps-list" placeholder="web.telegram.org" autocomplete="off" required></label>
       <datalist id="apps-list"></datalist>
@@ -179,7 +179,18 @@
     <div id="gpsBox" hidden>
       <h3>Virtual GPS for all of Windows</h3>
       <label class="check"><input type="checkbox" id="gps"> Give the current place to every program that asks Windows</label>
-      <p class="muted">Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. The place is the same for all programs. While the override is off, Windows may report the real location.</p>
+      <p class="muted">Installs a driver and a certificate made for this computer only; Windows asks for confirmation. Turning it off removes both. While the override is off, Windows may report the real location.</p>
+      <div id="frontBox">
+        <h3>The place follows the active window</h3>
+        <form id="addFront" class="inline">
+          <label>Program <input name="program" list="openPrograms" placeholder="maps.exe" autocomplete="off" required></label>
+          <datalist id="openPrograms"></datalist>
+          <select name="place" aria-label="Place"></select>
+          <button>Add</button>
+        </form>
+        <ul class="rules" id="fronts"></ul>
+        <p class="muted">When you switch to a listed program, Windows gets that program's place; for the others, the current one. Programs in the background see the place of the active window. Works through the virtual GPS above.</p>
+      </div>
     </div>
     <div id="winRules" hidden>
       <h3>Windows programs</h3>
@@ -190,7 +201,7 @@
       <details id="appsBox"><summary></summary><div id="apps"></div></details>
       <details id="recentBox"><summary>Classic programs that asked for it</summary><ul class="rules" id="asked"></ul></details>
       <button type="button" class="link" id="settings">Open Windows settings</button>
-      <p class="muted">Without virtual GPS, these programs see the real place. For a separate place, create a capsule with the web or Android version of the app.</p>
+      <p class="muted">Without virtual GPS, these programs see the real place. For different places at the same moment, create a capsule with the web or Android version of the app.</p>
     </div>
   </section>
 
