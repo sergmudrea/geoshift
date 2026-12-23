@@ -10,6 +10,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.location.Location
 import android.location.LocationManager
 import android.location.provider.ProviderProperties
@@ -20,6 +21,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Feeds Android's own mock location providers, so every app on the phone sees the place.
@@ -44,9 +46,9 @@ class MockService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        showNotification()
+        val request = JSONObject(intent.getStringExtra("request") ?: "{}")
+        showNotification(request.optString("lang", "en"))
         try {
-            val request = JSONObject(intent.getStringExtra("request")!!)
             track = Track.parse(request)
             val apps = request.optJSONObject("apps") ?: JSONObject()
             tracks = apps.keys().asSequence().associateWith { Track.parse(apps.getJSONObject(it)) }
@@ -124,15 +126,17 @@ class MockService : Service() {
         State.set(running = false, error = State.error)
     }
 
-    private fun showNotification() {
-        val channel = NotificationChannel("mock", getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
+    private fun showNotification(lang: String) {
+        // The language chosen in the app, not in the phone. / Язык, выбранный в приложении, а не в телефоне.
+        val texts = createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale(lang)) }).resources
+        val channel = NotificationChannel("mock", texts.getString(R.string.channel), NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val immutable = PendingIntent.FLAG_IMMUTABLE
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), immutable)
         val stop = PendingIntent.getService(this, 1, Intent(this, MockService::class.java).setAction(STOP), immutable)
         val notification = Notification.Builder(this, "mock")
-            .setSmallIcon(R.drawable.pin).setContentTitle(getString(R.string.active)).setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, getString(R.string.stop), stop).build()).build()
+            .setSmallIcon(R.drawable.pin).setContentTitle(texts.getString(R.string.active)).setContentIntent(open).setOngoing(true)
+            .addAction(Notification.Action.Builder(null, texts.getString(R.string.stop), stop).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(1, notification)
     }

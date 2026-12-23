@@ -9,8 +9,10 @@
   input { width: 18px; height: 18px; accent-color: #0f7a64; }
   #error { color: light-dark(#a3260f, #ff9c85); }
   #error:empty { display: none; }
+  #lang { float: right; margin: 0 0 6px 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   a { color: light-dark(#0f5c4d, #7fd6bf); }
 </style>
+<button type="button" id="lang" aria-label="Language / Язык"></button>
 <p id="place">…</p>
 <label><input type="checkbox" id="on"> <span id="onText">Override in this tab</span></label>
 <p id="error" role="alert"></p>

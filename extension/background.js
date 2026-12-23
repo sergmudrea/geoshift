@@ -5,8 +5,17 @@ const API = "http://127.0.0.1:47800";
 let wanted = new Set();      // tabs with the override on / вкладки, где подмена включена
 let all = false;             // use it in every tab / включать во всех вкладках
 let state = { on: false };
-// The program sets the language, the browser is a fallback. / Язык задаёт программа, запасной — язык браузера.
-const tr = (en, ru) => (state.lang ?? chrome.i18n.getUILanguage()).startsWith("ru") ? ru : en;
+// English unless Russian was chosen; the choice is shared with the program. / Английский, если не выбран русский; выбор общий с программой.
+let lang = "en";
+const tr = (en, ru) => lang === "ru" ? ru : en;
+async function setLang(code, tell) {
+  lang = code === "ru" ? "ru" : "en";
+  await chrome.storage.local.set({ lang });
+  if (!tell) return;
+  // The program may be closed: then the choice waits here. / Программа может быть закрыта: тогда выбор хранится здесь.
+  const body = JSON.stringify({ id: lang });
+  await fetch(`${API}/api/lang`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: AbortSignal.timeout(2000) }).catch(() => {});
+}
 let rules = { sites: {}, others: "ask" }; // site -> "block", "fake" (current place) or a saved place id / сайт -> "block" | "fake" (текущее место) | id сохранённого места
 let bySite = new Map();      // tab -> place id from a site rule / вкладка -> id места по правилу сайта
 let failures = 0;
@@ -15,12 +24,13 @@ const attached = new Map();  // tabId -> Map(sessionId -> type), "" is the tab i
 
 const ready = Promise.all([
   chrome.storage.session.get({ wanted: [], all: false, bySite: [] }),
-  chrome.storage.local.get({ rules }),
+  chrome.storage.local.get({ rules, lang }),
 ]).then(async ([s, l]) => {
   wanted = new Set(s.wanted);
   bySite = new Map(s.bySite);
   all = s.all;
   rules = l.rules;
+  lang = l.lang;
   // After a restart the old connections cannot be controlled: reopen them.
   // После перезапуска расширения старые подключения не управляются: открываем заново.
   for (const tabId of [...wanted, ...bySite.keys()]) await chrome.debugger.detach({ tabId }).catch(() => {});
@@ -184,6 +194,7 @@ async function poll() {
   try {
     const r = await fetch(`${API}/api/state`, { signal: AbortSignal.timeout(2000) });
     state = await r.json();
+    if (state.lang && state.lang !== lang) await setLang(state.lang);
     failures = 0;
   } catch {
     // The program was closed: return to the real data in a few seconds.
@@ -282,6 +293,7 @@ async function openTest(url) {
 }
 
 const actions = {
+  lang: m => setLang(m.code, true),
   status: m => status(m.tabId),
   refresh: poll,
   rules: m => setRules(m.rules),

@@ -37,6 +37,8 @@ const EXTENSION: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../extension/manifest.json")),
     ("background.js", include_bytes!("../extension/background.js")),
     ("panel.js", include_bytes!("../extension/panel.js")),
+    ("options.html", include_bytes!("../extension/options.html")),
+    ("options.js", include_bytes!("../extension/options.js")),
     ("popup.html", include_bytes!("../extension/popup.html")),
     ("popup.js", include_bytes!("../extension/popup.js")),
     ("icon16.png", include_bytes!("../extension/icon16.png")),
@@ -633,7 +635,8 @@ fn allowed(post: bool, path: &str, host: &str, origin: &str) -> bool {
     if host != own && !check_frame {
         return false;
     }
-    !post || origin == format!("http://{own}")
+    // The extension may only switch the language. / Расширению можно только переключать язык.
+    !post || origin == format!("http://{own}") || (path == "/api/lang" && origin.starts_with("chrome-extension://"))
 }
 
 fn read<T: DeserializeOwned>(req: &Request) -> Result<T> {
@@ -904,6 +907,8 @@ mod tests {
         assert!(allowed(false, "/check/", &format!("localhost:{PORT}"), ""));
         assert!(!allowed(true, "/api/start", &own, "https://evil.example"));
         assert!(!allowed(true, "/api/start", &own, ""));
+        assert!(allowed(true, "/api/lang", &own, "chrome-extension://abc"));
+        assert!(!allowed(true, "/api/start", &own, "chrome-extension://abc"));
         assert!(!allowed(false, "/api/state", "evil.example:47800", ""));
         assert!(!allowed(false, "/api/state", &format!("localhost:{PORT}"), ""));
     }

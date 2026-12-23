@@ -1,6 +1,6 @@
 // Shared panel of the phone apps. The native side does the work. / Общая панель телефонов. Работу делает нативная часть.
-const ru = navigator.language.startsWith("ru");
-document.documentElement.lang = ru ? "ru" : "en";
+let ru = false; // English first, Russian by choice / сначала английский, русский по выбору
+try { ru = localStorage.lang === "ru"; } catch {}
 const tr = (en, r) => ru ? r : en;
 const $ = id => document.getElementById(id);
 const native = message => {
@@ -10,13 +10,6 @@ const native = message => {
 const ios = !!window.webkit?.messageHandlers?.geoshift;
 let place = null, running = false;
 
-$("query").placeholder = tr("Country, city, street", "Страна, город, улица");
-$("find").textContent = tr("Find", "Найти");
-$("speedText").textContent = tr("Speed, km/h", "Скорость, км/ч");
-$("accuracyText").textContent = tr("Accuracy, m", "Точность, м");
-$("openSite").textContent = tr("Open", "Открыть");
-$("save").textContent = tr("Save", "Сохранить");
-$("place").textContent = tr("Find an address or tap the map.", "Найдите адрес или коснитесь карты.");
 $("site").hidden = !ios;
 $("toggle").hidden = ios;
 
@@ -102,7 +95,7 @@ function notice(text, button, cmd = "settings") {
 $("setup").onclick = () => native({ cmd: setup });
 
 const request = () => ({
-  name: place.name, lat: place.lat, lon: place.lon, line: place.line ?? [], offset: place.offset ?? 0,
+  lang: ru ? "ru" : "en", name: place.name, lat: place.lat, lon: place.lon, line: place.line ?? [], offset: place.offset ?? 0,
   speed: Math.min(1000, Math.max(0, +$("speed").value || 0)), accuracy: Math.min(10000, Math.max(0, +$("accuracy").value || 0)),
 });
 // Places of separate apps travel with the main one. / Места отдельных приложений уходят вместе с основным.
@@ -146,12 +139,6 @@ $("save").onclick = () => saved([place, ...load().filter(p => p.name !== place.n
 
 // ---------- place of the open app, Android only / место открытого приложения, только Android ----------
 $("apps").hidden = !window.GeoshiftAndroid;
-$("appsTitle").textContent = tr("The place follows the open app", "Место за открытым приложением");
-$("appsText").textContent = tr("While a listed app is on the screen, the phone is at that app's place; otherwise at the place chosen above. Save places first.",
-  "Пока приложение из списка на экране, телефон находится в его месте, иначе — в месте, выбранном выше. Сначала сохраните места.");
-$("addAppButton").textContent = tr("Add app", "Добавить приложение");
-$("app").setAttribute("aria-label", tr("App", "Приложение"));
-$("appPlace").setAttribute("aria-label", tr("Place", "Место"));
 const rules = () => { try { return JSON.parse(localStorage.apps ?? "[]"); } catch { return []; } };
 let current = null, usage = true;
 function setRules(list) {
@@ -182,6 +169,7 @@ window.onApps = list => $("app").replaceChildren(...list.map(([id, name]) => new
 
 // Called by the native side. / Вызывает нативная часть.
 window.onNative = s => {
+  last = s;
   running = s.running;
   if (s.usage === true && !usage && running && rules().length) { usage = true; send(); }
   usage = s.usage !== false;
@@ -200,8 +188,35 @@ window.onNative = s => {
   else if (s.error) notice(s.error);
   else if (!$("setup").hidden) notice("");
 };
-onNative({ running: false });
-saved();
-showRules();
+// Every fixed text of the page, again after a switch. / Все постоянные надписи, заново после переключения.
+let last = { running: false };
+function texts() {
+  document.documentElement.lang = ru ? "ru" : "en";
+  $("lang").innerHTML = ru ? "EN / <b>RU</b>" : "<b>EN</b> / RU";
+  $("query").placeholder = tr("Country, city, street", "Страна, город, улица");
+  $("find").textContent = tr("Find", "Найти");
+  $("speedText").textContent = tr("Speed, km/h", "Скорость, км/ч");
+  $("accuracyText").textContent = tr("Accuracy, m", "Точность, м");
+  $("openSite").textContent = tr("Open", "Открыть");
+  $("save").textContent = tr("Save", "Сохранить");
+  if (!place) $("place").textContent = tr("Find an address or tap the map.", "Найдите адрес или коснитесь карты.");
+  $("appsTitle").textContent = tr("The place follows the open app", "Место за открытым приложением");
+  $("appsText").textContent = tr("While a listed app is on the screen, the phone is at that app's place; otherwise at the place chosen above. Save places first.",
+    "Пока приложение из списка на экране, телефон находится в его месте, иначе — в месте, выбранном выше. Сначала сохраните места.");
+  $("addAppButton").textContent = tr("Add app", "Добавить приложение");
+  $("app").setAttribute("aria-label", tr("App", "Приложение"));
+  $("appPlace").setAttribute("aria-label", tr("Place", "Место"));
+  saved();
+  showRules();
+  notice("");
+  onNative(last);
+}
+$("lang").onclick = () => {
+  ru = !ru;
+  try { localStorage.lang = ru ? "ru" : "en"; } catch {}
+  texts();
+  if (running) send(); // the notification changes its language too / уведомление тоже меняет язык
+};
+texts();
 if (window.GeoshiftAndroid) native({ cmd: "apps" });
 native({ cmd: "ready" });

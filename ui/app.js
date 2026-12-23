@@ -456,7 +456,8 @@ async function sync() {
   if (old) $("installTitle").textContent = tr("Update the extension: press ⟳ on its card", "Обновите расширение: нажмите ⟳ на его карточке");
   if (ext) {
     $("all").checked = ext.all;
-    $("tabs").textContent = ext.count ? tr(`Override on, tabs: ${ext.count}`, `Подмена включена, вкладок: ${ext.count}`) : tr("Not in any tab yet.", "Пока ни в одной вкладке.");
+    $("nowhere").hidden = ext.count > 0;
+    $("tabs").textContent = ext.count ? tr(`Override on, tabs: ${ext.count}`, `Подмена включена, вкладок: ${ext.count}`) : "";
   }
   try { show(await api("/api/state")); showRules(old ? null : ext?.rules); } catch (e) { fail(e); $("power").textContent = tr("No connection", "Нет связи"); $("power").disabled = true; }
 }
@@ -496,7 +497,8 @@ for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () =
     document.body.className = "closed";
   };
   $("folder").onclick = () => api("/api/folder", {}).catch(fail);
-  $("lang").textContent = tr("Русский", "English");
+  // English first, the current language in bold. / Сначала английский, текущий язык выделен.
+  $("lang").innerHTML = isRu ? "EN / <b>RU</b>" : "<b>EN</b> / RU";
   $("lang").onclick = () => api("/api/lang", { id: isRu ? "en" : "ru" }).then(() => location.reload(), fail);
   try {
     const info = await api("/api/info");

@@ -4,7 +4,7 @@
 
 What the program does, what every control is for, and where it stops working. The screenshots use sample data.
 
-**Contents:** [What it is for](#what-it-is-for) · [How it works](#how-it-works) · [Which tool to choose](#which-tool-to-choose) · [Top bar](#top-bar) · [Extension notice](#extension-notice) · [Place form](#place-form) · [Map](#map) · [Now](#now) · [Saved places](#saved-places) · [Capsules](#a-separate-place-for-each-app-capsules) · [Separate IP](#a-separate-ip-for-each-program) · [Where to use it](#where-to-use-it) · [Who sees my location](#who-sees-my-location) · [Extension button](#extension-button) · [Phones](#phones) · [Command line](#command-line) · [Files and privacy](#files-and-privacy) · [What can still give you away](#what-can-still-give-you-away) · [If something is wrong](#if-something-is-wrong)
+**Contents:** [What it is for](#what-it-is-for) · [How it works](#how-it-works) · [Which tool to choose](#which-tool-to-choose) · [Top bar](#top-bar) · [Extension notice](#extension-notice) · [Place form](#place-form) · [Map](#map) · [Now](#now) · [Where to use it](#where-to-use-it) · [Saved places](#saved-places) · [Capsules](#a-separate-place-for-each-app-capsules) · [Separate IP](#a-separate-ip-for-each-program) · [Who sees my location](#who-sees-my-location) · [Extension button](#extension-button) · [Phones](#phones) · [Command line](#command-line) · [Files and privacy](#files-and-privacy) · [What can still give you away](#what-can-still-give-you-away) · [If something is wrong](#if-something-is-wrong)
 
 ## What it is for
 
@@ -58,12 +58,12 @@ The parts are:
 
 ## Top bar
 
-<img src="img/place-en.png" width="400" alt="Top bar, place form, current state and saved places">
+<img src="img/place-en.png" width="400" alt="Top bar, place form and current state">
 
 | Control | What it does | Why |
 |---|---|---|
 | **Quit** | closes the program. Capsules close, separate IPs stop, tabs return to real data | on macOS there is no window to close. The driver and the Firefox setting stay installed; turn them off first if you no longer need them |
-| **Русский / English** | switches the language of the panel, extension and messages | |
+| **EN / RU** | switches the language of the panel, extension and messages. English is the default, the choice is remembered | the same switch is in the extension's button and options, and in the phone apps |
 | **On / Off** | turns the place override on or off everywhere at once | a quick comparison of "with" and "without". Sites with an assigned place are blocked while it is off, so they do not get your real location. Separate IPs have their own switch |
 
 ## Extension notice
@@ -96,7 +96,24 @@ Click anywhere to choose a point instead of an address; **Back to the address** 
 
 Shows what is being given out this second: address, coordinates with accuracy, time zone, languages and seed. The coordinates change every second because of drift and movement. Note the seed if you find a bug.
 
+## Where to use it
+
+<img src="img/sites-en.png" width="400" alt="Section for opening a test site">
+
+Appears when the extension is connected and a place is applied.
+
+| Control | What it does | Why |
+|---|---|---|
+| **Site to test** and **Open** | opens the site in a new tab with the override already on | the most reliable way: even the first request has the right language |
+| **In every browser tab** | applies the current place to all tabs | when the test jumps between many sites. Off by default so your bank and mail see you as usual |
+| **Override on, tabs** | how many tabs are affected now | |
+| **Check the override** | opens a test page that shows what a site sees: coordinates, time zone and language | look here first if something seems wrong |
+
+Tabs opened from a test tab become test tabs too.
+
 ## Saved places
+
+<img src="img/saved-en.png" width="400" alt="Saved places">
 
 | Control | What it does | Why |
 |---|---|---|
@@ -167,21 +184,6 @@ Which kind of server to choose:
 If a server stops answering, its program loses the connection and does not fall back to your real address. When you stop routing or Geoshift closes, programs return to the real address within about half a minute.
 
 This is checked automatically with real traffic on Windows and Linux: [routing test](../.github/workflows/routing.yml).
-
-## Where to use it
-
-<img src="img/sites-en.png" width="400" alt="Section for opening a test site">
-
-Appears when the extension is connected and a place is applied.
-
-| Control | What it does | Why |
-|---|---|---|
-| **Site to test** and **Open** | opens the site in a new tab with the override already on | the most reliable way: even the first request has the right language |
-| **In every browser tab** | applies the current place to all tabs | when the test jumps between many sites. Off by default so your bank and mail see you as usual |
-| **Override on, tabs** | how many tabs are affected now | |
-| **Check the override** | opens a test page that shows what a site sees: coordinates, time zone and language | look here first if something seems wrong |
-
-Tabs opened from a test tab become test tabs too.
 
 ## Who sees my location
 
@@ -299,6 +301,7 @@ Geoshift is a testing tool and does not promise invisibility.
 
 | What you see | What to do |
 |---|---|
+| A site still shows your real coordinates | the override is not on in this tab. Open the site with **Open** or turn on **In every browser tab**, then reload it. The extension icon must show **GEO** |
 | A site still shows your country | it probably goes by IP. Set a proxy or WireGuard server in that country |
 | The language is wrong on the first visit | reload the page, or open sites with **Open** |
 | "Manifest file is missing" | choose the `extension` folder itself, not the archive or the folder above it |

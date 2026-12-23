@@ -88,6 +88,7 @@ const RU = {
   "Linux program": "Программа Linux",
   "The place follows the active window": "Место за активным окном",
   "When you switch to a listed program, Windows gets that program's place; for the others, the current one. Programs in the background see the place of the active window. Works through the virtual GPS above.": "Когда вы переключаетесь на программу из списка, Windows получает её место, для остальных — текущее. Программы в фоне видят место активного окна. Работает через виртуальный GPS выше.",
+  "The place is set but no tab uses it yet. Open a site here or turn on every tab.": "Место задано, но пока ни одна вкладка его не использует. Откройте сайт здесь или включите для всех вкладок.",
   "Quit": "Закрыть программу",
   "A separate IP for each program": "Свой IP каждой программе",
   "Works like a VPN with split tunnelling: ordinary installed programs go out through the proxy or WireGuard server you choose, the rest use your normal connection.": "Работает как VPN с разделением трафика: обычные установленные программы выходят через выбранный вами прокси или сервер WireGuard, остальные — через ваше обычное подключение.",

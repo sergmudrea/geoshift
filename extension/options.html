@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 20px; font: 14px/1.5 system-ui, sans-serif; }
+  p { margin: 0 0 14px; max-width: 60ch; }
+  fieldset { border: 0; margin: 0 0 14px; padding: 0; display: flex; gap: 18px; }
+  legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+  label { display: flex; gap: 8px; align-items: center; }
+  input { width: 18px; height: 18px; accent-color: #0f7a64; }
+  a { color: light-dark(#0f5c4d, #7fd6bf); }
+</style>
+<fieldset>
+  <legend>Language / Язык</legend>
+  <label><input type="radio" name="lang" value="en"> English</label>
+  <label><input type="radio" name="lang" value="ru"> Русский</label>
+</fieldset>
+<p id="about"></p>
+<p id="access"></p>
+<a id="panel" href="http://127.0.0.1:47800/" target="_blank"></a>
+<script src="options.js"></script>
+</html>

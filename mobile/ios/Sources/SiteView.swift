@@ -6,7 +6,7 @@ struct SiteView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var page = Page()
 
-    private var ru: Bool { Locale.preferredLanguages.first?.hasPrefix("ru") == true }
+    private var ru: Bool { site.ru }
 
     var body: some View {
         VStack(spacing: 0) {

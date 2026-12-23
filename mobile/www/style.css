@@ -9,8 +9,9 @@ html, body { height: 100%; margin: 0; }
 body { display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
 #map { flex: 1; min-height: 160px; background: light-dark(#dfe7e2, #1b2926); }
 @media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.85); } }
+#lang { position: absolute; z-index: 1000; top: calc(74px + env(safe-area-inset-top)); right: 12px; min-height: 40px; padding: 4px 12px; }
 #search { position: absolute; z-index: 1000; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; }
-#results { position: absolute; z-index: 1000; top: calc(68px + env(safe-area-inset-top)); left: 12px; right: 12px; margin: 0; padding: 0; list-style: none; max-height: 45vh; overflow: auto; background: var(--field); border-radius: 10px; box-shadow: 0 6px 20px #0004; }
+#results { position: absolute; z-index: 1001; top: calc(68px + env(safe-area-inset-top)); left: 12px; right: 12px; margin: 0; padding: 0; list-style: none; max-height: 45vh; overflow: auto; background: var(--field); border-radius: 10px; box-shadow: 0 6px 20px #0004; }
 #results button { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; background: none; }
 main { padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; max-height: 60%; overflow: auto; }
 p { margin: 0; overflow-wrap: anywhere; }

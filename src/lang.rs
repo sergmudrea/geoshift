@@ -16,18 +16,14 @@ pub fn code() -> &'static str {
     if ru() { "ru" } else { "en" }
 }
 
-/// GEOSHIFT_LANG, then the system language. / GEOSHIFT_LANG, затем язык системы.
+/// GEOSHIFT_LANG, then the choice made in the panel, otherwise English.
+/// GEOSHIFT_LANG, затем выбор, сделанный в панели, иначе английский.
 pub fn detect() {
-    let env = std::env::var("GEOSHIFT_LANG").ok();
-    #[cfg(windows)]
-    let system = {
-        // SAFETY: no arguments, no pointers. / Без аргументов и указателей.
-        let id = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
-        Some(if id & 0x3ff == 0x19 { "ru".to_string() } else { "en".to_string() })
+    let chosen = || {
+        let text = std::fs::read_to_string(crate::data_dir().join("config.json")).ok()?;
+        serde_json::from_str::<serde_json::Value>(&text).ok()?["lang"].as_str().map(String::from)
     };
-    #[cfg(not(windows))]
-    let system = std::env::var("LANG").ok();
-    set(&env.or(system).unwrap_or_default());
+    set(&std::env::var("GEOSHIFT_LANG").ok().or_else(chosen).unwrap_or_default());
 }
 
 /// Fixed text. / Постоянный текст.

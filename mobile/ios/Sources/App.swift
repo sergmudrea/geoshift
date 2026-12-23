@@ -22,6 +22,8 @@ struct Site: Identifiable {
     let id = UUID()
     let url: URL
     let script: String
+    /// The language chosen in the panel. / Язык, выбранный в панели.
+    let ru: Bool
 
     /// Accepts a message from the panel. / Разбирает сообщение панели.
     init?(message: [String: Any]) {
@@ -36,6 +38,7 @@ struct Site: Identifiable {
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: config), let json = String(data: data, encoding: .utf8) else { return nil }
         self.url = url
+        ru = message["lang"] as? String == "ru"
         script = "(() => {" + Resource.text("engine.js") + "\n" + Resource.text("browser.js").replacingOccurrences(of: "/*CONFIG*/", with: json) + "})();"
     }
 }

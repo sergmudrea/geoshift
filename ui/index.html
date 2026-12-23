@@ -13,7 +13,7 @@
   <header>
     <h1>Geoshift</h1>
     <button type="button" id="quit" class="link">Quit</button>
-    <button type="button" id="lang" class="link">Русский</button>
+    <button type="button" id="lang" class="link" aria-label="Language / Язык"></button>
     <button type="button" id="power" class="badge" role="switch" aria-checked="false" disabled>Off</button>
   </header>
 
@@ -88,6 +88,19 @@
     </dl>
   </section>
 
+  <section id="sites" hidden>
+    <h2>Where to use it</h2>
+    <p class="note" id="nowhere" hidden>The place is set but no tab uses it yet. Open a site here or turn on every tab.</p>
+    <form id="open">
+      <label>Site to test <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
+      <button>Open</button>
+    </form>
+    <label class="check"><input type="checkbox" id="all"> In every browser tab</label>
+    <p id="tabs"></p>
+    <button type="button" id="check">Check the override</button>
+    <p class="muted">Your IP address does not change: by it, a site sees your real country.</p>
+  </section>
+
   <section id="places">
     <h2>Saved places</h2>
     <form id="savePlace" class="inline">
@@ -130,18 +143,6 @@
     <button type="button" id="routing" disabled>Start routing</button>
     <p id="routeStatus"></p>
     <p class="muted">Administrator confirmation is needed at each start. When you stop routing or close Geoshift, programs return to your real address.</p>
-  </section>
-
-  <section id="sites" hidden>
-    <h2>Where to use it</h2>
-    <form id="open">
-      <label>Site to test <input name="url" placeholder="staging.example.com" autocomplete="off" required></label>
-      <button>Open</button>
-    </form>
-    <label class="check"><input type="checkbox" id="all"> In every browser tab</label>
-    <p id="tabs"></p>
-    <button type="button" id="check">Check the override</button>
-    <p class="muted">Your IP address does not change: by it, a site sees your real country.</p>
   </section>
 
   <section id="who">
