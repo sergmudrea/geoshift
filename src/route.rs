@@ -144,7 +144,7 @@ impl Route {
     }
 }
 
-/// Settings for sing-box 1.12 or later. / Настройки для sing-box 1.12 и новее.
+/// Settings for sing-box 1.13 or later. / Настройки для sing-box 1.13 и новее.
 pub fn config(routes: &[Route]) -> Result<Value> {
     let (mut outbounds, mut endpoints, mut dns, mut dns_rules) = (vec![json!({"type": "direct", "tag": "direct"})], vec![], vec![json!({"type": "local", "tag": "system"})], vec![]);
     let mut rules = vec![json!({"action": "sniff"}), json!({"protocol": "dns", "action": "hijack-dns"})];
@@ -184,6 +184,14 @@ pub fn engine() -> Option<PathBuf> {
     near.into_iter().chain(common).chain(std::env::split_paths(&path)).map(|d| d.join(name)).find(|p| p.is_file())
 }
 
+/// sing-box 1.12 breaks name lookup for the whole computer on Linux, found by tests/routing.
+/// sing-box 1.12 в Linux ломает поиск имён на всём компьютере, это нашёл tests/routing.
+fn old(version: &str) -> bool {
+    let v = version.split_whitespace().find(|w| w.starts_with(|c: char| c.is_ascii_digit())).unwrap_or("");
+    let mut n = v.split('.').map(|x| x.parse::<u32>().unwrap_or(0));
+    (n.next().unwrap_or(0), n.next().unwrap_or(0)) < (1, 13)
+}
+
 /// Files with keys and passwords are readable only by their owner. / Файлы с ключами читает только владелец.
 pub fn write_private(path: &Path, text: &str) -> Result<()> {
     use std::io::Write;
@@ -215,6 +223,12 @@ pub fn start(routes: &[Route], dir: &Path) -> Result<()> {
         bail!("{}", s!("add a program first", "сначала добавьте программу"));
     }
     let engine = engine().context(s!("sing-box is not installed", "sing-box не установлен"))?;
+    let mut ask = Command::new(&engine);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut ask, 0x0800_0000); // no console window / без окна консоли
+    if old(&String::from_utf8_lossy(&ask.arg("version").output()?.stdout)) {
+        bail!("{}", s!("sing-box 1.13 or later is needed", "нужен sing-box 1.13 или новее"));
+    }
     fs::create_dir_all(dir)?;
     let _ = fs::remove_file(dir.join(STATUS));
     write_private(&dir.join(CONFIG), &serde_json::to_string_pretty(&config(routes)?)?)?;
@@ -274,6 +288,12 @@ mod tests {
             assert!(route("a", bad).check().is_err(), "{bad}");
         }
         assert!(route(" ", "http://a:1").check().is_err());
+    }
+
+    #[test]
+    fn engine_version() {
+        assert!(old("sing-box version 1.12.25\n\nEnvironment: go1.24.1 linux/amd64") && old("") && old("sing-box version unknown"));
+        assert!(!old("sing-box version 1.13.0") && !old("sing-box version 1.14.10") && !old("sing-box version 2.0.0"));
     }
 
     #[test]

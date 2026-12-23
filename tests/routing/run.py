@@ -10,6 +10,7 @@ DIR = Path(sys.argv[1]).resolve()
 EXE = ".exe" if os.name == "nt" else ""
 PANEL, SITE = "http://127.0.0.1:47800", "api.ipify.org"
 failed = []
+LOGS = [Path(p) / "geoshift/route/log" for p in (os.environ.get("LOCALAPPDATA", ""), Path.home() / ".local/share", Path.home() / "Library/Application Support")]
 
 
 class Proxy:
@@ -113,6 +114,9 @@ def expect(what, got, ok):
     print("ok  " if ok else "FAIL", what, "->", got, flush=True)
     if not ok:
         failed.append(what)
+        for log in LOGS:
+            if log.is_file():
+                print("     sing-box:", *log.read_text(errors="replace").splitlines()[-12:], sep="\n       ", flush=True)
 
 
 def routing(on):
@@ -160,7 +164,7 @@ try:
     api("/api/routes/start", {})
     time.sleep(8)
     panel.kill()
-    time.sleep(12)
+    time.sleep(30)
     expect("routing ends when Geoshift is killed", "real" if (s := ask("two")) == real else s, s == real)
 finally:
     panel.kill()

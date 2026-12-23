@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: latest }
-          - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: tags/v1.12.25 }
+          - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: "1.13" }
           - { os: windows-latest, file: windows-amd64.zip, engine: latest }
           - { os: macos-15, file: darwin-arm64.tar.gz, engine: latest }
     runs-on: ${{ matrix.os }}
@@ -31,7 +31,11 @@ jobs:
       - name: Official sing-box, checksum compared with the one GitHub publishes
         run: |
           mkdir kit engine && cd engine
-          gh api repos/SagerNet/sing-box/releases/${{ matrix.engine }} --jq '.assets[] | select(.name | test("^sing-box-[0-9.]+-${{ matrix.file }}$")) | "\(.browser_download_url) \(.digest)"' > found
+          at=latest
+          if [ "${{ matrix.engine }}" != latest ]; then
+            at=tags/$(gh api --paginate repos/SagerNet/sing-box/releases --jq '.[] | select(.prerelease | not) | .tag_name | select(startswith("v${{ matrix.engine }}."))' | sort -V | tail -1)
+          fi
+          gh api "repos/SagerNet/sing-box/releases/$at" --jq '.assets[] | select(.name | test("^sing-box-[0-9.]+-${{ matrix.file }}$")) | "\(.browser_download_url) \(.digest)"' > found
           read -r url digest < found
           echo "$url $digest"
           curl -fsSL -o archive "$url"
@@ -45,10 +49,23 @@ jobs:
       - name: WireGuard server
         if: runner.os == 'Linux'
         run: |
-          # The tunnel's far end lives in its own network namespace. / Дальний конец туннеля живёт в своём сетевом пространстве.
+          # Geoshift runs in "near" and reaches the server over its normal network card; the site is behind the tunnel, in "far".
+          # Geoshift работает в "near" и видит сервер через обычную сетевую карту; сайт стоит за туннелем, в "far".
           wg genkey | tee server.key | wg pubkey > server.pub
           wg genkey | tee client.key | wg pubkey > client.pub
+          sudo ip netns add near
           sudo ip netns add far
+          sudo ip link add card type veth peer name eth0 netns near
+          sudo ip addr add 10.77.0.1/24 dev card
+          sudo ip link set card up
+          sudo ip -n near addr add 10.77.0.2/24 dev eth0
+          sudo ip -n near link set lo up
+          sudo ip -n near link set eth0 up
+          sudo ip -n near route add default via 10.77.0.1
+          sudo mkdir -p /etc/netns/near && echo nameserver 1.1.1.1 | sudo tee /etc/netns/near/resolv.conf
+          sudo sysctl -w net.ipv4.ip_forward=1
+          sudo iptables -I FORWARD -j ACCEPT
+          sudo iptables -t nat -A POSTROUTING -s 10.77.0.0/24 -j MASQUERADE
           sudo ip link add wg-far type wireguard
           sudo wg set wg-far listen-port 51820 private-key server.key peer "$(cat client.pub)" allowed-ips 10.9.0.2/32
           sudo ip link set wg-far netns far
@@ -56,11 +73,13 @@ jobs:
           sudo ip -n far link set wg-far up
           mkdir far && printf EXIT-WG > far/index.html
           sudo ip netns exec far python3 -m http.server 80 --bind 10.9.0.1 --directory far > /dev/null 2>&1 &
-          printf '[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 127.0.0.1:51820\n' "$(cat client.key)" "$(cat server.pub)" > wg.conf
+          printf '[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 10.77.0.1:51820\n' "$(cat client.key)" "$(cat server.pub)" > wg.conf
       - name: Programs with different addresses
         run: |
           case "$RUNNER_OS" in
-            Linux) sudo python3 tests/routing/run.py kit wg.conf 10.9.0.1 ;;
+            Linux)
+              sudo python3 tests/routing/run.py kit
+              sudo ip netns exec near python3 tests/routing/run.py kit wg.conf 10.9.0.1 ;;
             macOS) sudo python3 tests/routing/run.py kit ;;
             *) python tests/routing/run.py kit ;;
           esac

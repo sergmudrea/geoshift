@@ -88,7 +88,7 @@ const RU = {
   "Quit": "Закрыть программу",
   "A separate IP for each program": "Свой IP каждой программе",
   "Works like a VPN with split tunnelling: ordinary installed programs go out through the proxy or WireGuard server you choose, the rest use your normal connection.": "Работает как VPN с разделением трафика: обычные установленные программы выходят через выбранный вами прокси или сервер WireGuard, остальные — через ваше обычное подключение.",
-  "This needs the free program sing-box 1.12 or later.": "Нужна бесплатная программа sing-box 1.12 или новее.",
+  "This needs the free program sing-box 1.13 or later.": "Нужна бесплатная программа sing-box 1.13 или новее.",
   "Download it": "Скачайте её",
   "and put it next to Geoshift, then reload the panel.": "и положите рядом с Geoshift, затем обновите панель.",
   "Program": "Программа",
