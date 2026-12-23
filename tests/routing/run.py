@@ -134,8 +134,15 @@ def routing(on):
 
 for name in "one", "two", "three":
     shutil.copy(DIR / ("probe" + EXE), DIR / (name + EXE))
-real = ask("three")
-expect("address before the test", re.sub(r"\d+$", "x", real), re.fullmatch(r"[\d.]+", real))
+
+
+def direct(answer):
+    """A proxy always answers EXIT-…, so an ordinary address means a direct connection. It may differ between requests: GitHub's Macs share several.
+    Прокси всегда отвечает EXIT-…, поэтому обычный адрес значит прямой выход. Он может меняться: у Mac на GitHub их несколько."""
+    return bool(re.fullmatch(r"\d+(\.\d+){3}", answer))
+
+
+expect("address before the test", "real" if direct(s := ask("three")) else s, direct(s))
 
 a, b = Proxy("EXIT-A"), Proxy("EXIT-B")
 panel = subprocess.Popen([str(DIR / ("geoshift" + EXE)), "ui", "--no-open"])
@@ -146,12 +153,12 @@ try:
     expect("routing starts", s := routing(True), s == "running")
     expect("program one, SOCKS5 with a password", s := ask("one"), s == "EXIT-A")
     expect("program two, by full path, HTTP proxy", s := ask("two"), s == "EXIT-B")
-    expect("program three keeps the real address", "same" if (s := ask("three")) == real else s, s == real)
+    expect("program three keeps the real address", "real" if direct(s := ask("three")) else s, direct(s))
     a.close()
     expect("program one when its proxy is down", s := ask("one"), s == "no connection")
     expect("program two still works", s := ask("two"), s == "EXIT-B")
     routing(False)
-    expect("program one after routing is off", "real" if (s := ask("one")) == real else s, s == real)
+    expect("program one after routing is off", "real" if direct(s := ask("one")) else s, direct(s))
 
     if len(sys.argv) > 2:  # a WireGuard file and a site reachable only through the tunnel / файл WireGuard и сайт, доступный только через туннель
         site = sys.argv[3]
@@ -165,7 +172,7 @@ try:
     time.sleep(8)
     panel.kill()
     time.sleep(30)
-    expect("routing ends when Geoshift is killed", "real" if (s := ask("two")) == real else s, s == real)
+    expect("routing ends when Geoshift is killed", "real" if direct(s := ask("two")) else s, direct(s))
 finally:
     panel.kill()
 print("failed:", failed or "nothing")
