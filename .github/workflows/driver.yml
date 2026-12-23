@@ -15,17 +15,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: microsoft/setup-msbuild@v2
       - name: Build
-        working-directory: driver/src
-        run: |
-          nuget restore packages.config -PackagesDirectory packages
-          foreach ($t in 'stampinf.exe', 'inf2cat.exe', 'tracewpp.exe') {
-            $all = @(Get-ChildItem packages -Recurse -Filter $t | Where-Object { $_.FullName -notlike '*arm64*' })
-            if ($all) { $all[0].FullName; $env:Path = $all[0].DirectoryName + ';' + $env:Path } else { "no $t" }
-          }
-          msbuild GeoshiftGps.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:m; if ($LASTEXITCODE) { exit 1 }
-          Get-ChildItem bin -Recurse -File | Select-Object FullName, Length
-          New-Item -ItemType Directory ..\gps | Out-Null
-          foreach ($n in 'GeoshiftGps.dll', 'GeoshiftGps.inf', 'GeoshiftGps.cat') { Copy-Item "bin\x64\Release\GeoshiftGps\$n" ..\gps }
+        run: ./driver/build.ps1
       - name: Install and read the location from Windows
         shell: powershell
         run: |

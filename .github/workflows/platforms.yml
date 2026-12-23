@@ -52,6 +52,48 @@ jobs:
       - if: env.UPLOAD == 'true'
         run: gh release upload "v$VERSION" dist/* --clobber
 
+  windows:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: microsoft/setup-msbuild@v2
+      - run: cargo build --release --locked
+      - name: Driver
+        run: ./driver/build.ps1
+      - name: Archive
+        run: |
+          $d = 'dist\geoshift'
+          New-Item -ItemType Directory "$d\driver" | Out-Null
+          Copy-Item target\release\geoshift.exe, README.md, scenarios.toml $d
+          Copy-Item extension $d -Recurse
+          Copy-Item driver\geoshift-gps.ps1, driver\LICENSE, driver\gps "$d\driver" -Recurse
+          Compress-Archive $d "dist\geoshift-$env:VERSION-windows.zip"
+      - name: Panel gives the place to Windows through the driver
+        shell: powershell
+        run: |
+          $store = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location'
+          foreach ($k in "HKLM:\$store", "HKCU:\$store", "HKCU:\$store\NonPackaged") { New-Item $k -Force | Out-Null; Set-ItemProperty $k Value Allow }
+          $p = Start-Process .\dist\geoshift\geoshift.exe -PassThru -ArgumentList 'ui --no-open'
+          Start-Sleep 3
+          $u = 'http://127.0.0.1:47800'
+          function Post($path, $body) { Invoke-RestMethod "$u$path" -Method Post -Headers @{ Origin = $u } -ContentType 'application/json' -Body ($body | ConvertTo-Json) -TimeoutSec 150 }
+          Post '/api/start' @{ place = @{ lat = 52.5; lon = 13.4; lang = 'de' } } | Out-Null
+          $g = Post '/api/gps' @{ target = 'gps'; allow = $true }
+          "driver: $($g | ConvertTo-Json -Compress)"
+          Add-Type -AssemblyName System.Device
+          $w = New-Object System.Device.Location.GeoCoordinateWatcher 'High'
+          $w.Start()
+          foreach ($i in 1..40) { Start-Sleep 1; $at = $w.Position.Location; if (!$at.IsUnknown -and [math]::Abs($at.Latitude - 52.5) -lt 0.01) { break } }
+          "Windows says: $at"
+          $g2 = Post '/api/gps' @{ target = 'gps'; allow = $false }
+          "driver: $($g2 | ConvertTo-Json -Compress)"
+          Post '/api/quit' @{} | Out-Null
+          if ($at.IsUnknown -or [math]::Abs($at.Longitude - 13.4) -gt 0.01 -or $g2.installed) { exit 1 }
+      - if: env.UPLOAD == 'true'
+        run: gh release upload "v$env:VERSION" (Get-Item dist\*.zip).FullName --clobber
+
   linux-system:
     runs-on: ubuntu-24.04
     steps:

@@ -53,6 +53,8 @@ For Firefox the panel writes two settings to `user.js`, pointing its location se
 | Other sites | browser settings, or blocked |
 | A program with GPS support | its own place through its own COM or TCP port (NMEA) |
 | An app with a web or Android version | its own place in a capsule |
+| Any program on Windows, macOS or Linux | its own IP address through a proxy or WireGuard |
+| All programs that ask Windows | the current place, through the virtual GPS driver |
 | A Windows app | allow or block access to the real location |
 | The whole computer | location on or off (Windows asks for administrator confirmation) |
 
@@ -68,10 +70,26 @@ A capsule runs one app in isolation, and any number of capsules can run at once.
 
 The place can be changed while a capsule runs. A new language applies after the capsule is restarted.
 
+## A separate IP for each program
+
+Works like a VPN with split tunnelling, so ordinary installed programs need no changes. Windows, macOS and Linux.
+
+1. Download [sing-box](https://github.com/SagerNet/sing-box/releases/latest) 1.12 or later and put it next to Geoshift, or install it from your package manager.
+2. In the panel, enter the program file name (`Telegram.exe`) or full path and paste a proxy address (`socks5://`, `http://`, `https://`) or the text of a WireGuard file. You need your own server or a VPN subscription.
+3. Press **Start routing** and confirm administrator rights.
+
+If the proxy is down, the program loses its connection instead of going out with the real address. Three limits: an HTTP proxy carries no UDP, so UDP is refused; the system may look up site names over the normal connection; when routing is stopped, programs return to the real address. Passwords and keys are kept in `config.json` in the settings folder and never shown in the panel.
+
+## Virtual GPS for all of Windows
+
+The switch in the panel installs a small driver, and every program that asks Windows for the location gets the current place. It works on 64-bit Windows 11 (build 22000 or later). The driver runs in user mode and is based on Microsoft's GNSS sample (`driver/`, MS-PL).
+
+Windows requires a trusted signature. The installer makes a certificate that exists only on your computer, signs the driver and deletes the private key, so nothing else can be signed with it. Turning the switch off removes the driver and the certificate; so does `driver\geoshift-gps.ps1 remove`. While the override is off, Windows may report the real location from Wi-Fi or IP.
+
 ## Limits
 
-- **The IP address does not change.** A site still sees your real country by it. For a run with another IP, use a separate profile: `geoshift browser ... --proxy socks5://host:port`.
-- **A program installed in Windows** sees the real place, and access is only allowed or blocked. For a separate place, run its web or Android version in a capsule.
+- **The IP address** changes only for programs and capsules that you give a proxy or WireGuard server.
+- **The virtual GPS place is the same for all Windows programs.** For a separate place, run the app's web or Android version in a capsule.
 - **Classic programs** are allowed or blocked all together.
 - **The first request** to a site opened from a link or the address bar may carry your usual language. The panel's **Open** button avoids this.
 - Device fingerprint, account history and IP reputation are not masked.
@@ -159,6 +177,8 @@ Address search uses the public Nominatim server, at most one request per second;
 | Остальным сайтам | как настроено в браузере или запрет |
 | Отдельной программе с поддержкой GPS | своё место через свой COM- или TCP-порт (NMEA) |
 | Приложению с веб- или Android-версией | своё место в капсуле |
+| Любой программе в Windows, macOS, Linux | свой IP-адрес через прокси или WireGuard |
+| Всем программам, которые спрашивают место у Windows | текущее место через драйвер виртуального GPS |
 | Приложению Windows | разрешить или запретить доступ к настоящему месту |
 | Всему компьютеру | включить или выключить геолокацию (подтверждение администратора) |
 
@@ -174,10 +194,26 @@ Address search uses the public Nominatim server, at most one request per second;
 
 Место можно менять на ходу. Новый язык применится после перезапуска капсулы.
 
+### Свой IP каждой программе
+
+Работает как VPN с разделением трафика, менять сами программы не нужно. Windows, macOS и Linux.
+
+1. Скачайте [sing-box](https://github.com/SagerNet/sing-box/releases/latest) 1.12 или новее и положите рядом с Geoshift либо поставьте из репозитория системы.
+2. В панели укажите имя файла программы (`Telegram.exe`) или полный путь и вставьте адрес прокси (`socks5://`, `http://`, `https://`) или текст файла WireGuard. Нужен свой сервер или подписка на VPN.
+3. Нажмите «Включить» и подтвердите права администратора.
+
+Если прокси не отвечает, программа останется без связи, а не выйдет с настоящим адресом. Три ограничения: HTTP-прокси не передаёт UDP, поэтому UDP отклоняется; имена сайтов система может узнавать через обычное подключение; после выключения программы возвращаются к настоящему адресу. Пароли и ключи лежат в `config.json` в папке настроек и в панели не показываются.
+
+### Виртуальный GPS для всей Windows
+
+Переключатель в панели ставит небольшой драйвер, и текущее место получают все программы, которые спрашивают его у Windows. Работает в 64-разрядной Windows 11 (сборка 22000 и новее). Драйвер работает в пользовательском режиме и основан на образце GNSS от Microsoft (`driver/`, лицензия MS-PL).
+
+Windows требует доверенную подпись. Установщик создаёт сертификат только для вашего компьютера, подписывает драйвер и удаляет закрытый ключ, так что подписать им что-то ещё нельзя. Выключение удаляет и драйвер, и сертификат; то же делает `driver\geoshift-gps.ps1 remove`. Когда подмена выключена, Windows может сообщать настоящее место по Wi-Fi или IP.
+
 ### Ограничения
 
-- **IP-адрес не меняется.** По нему сайт видит настоящую страну. Для прогона с другим IP есть отдельный профиль: `geoshift browser ... --proxy socks5://host:port`.
-- **Программа, установленная в Windows,** видит настоящее место, доступ ей можно только разрешить или запретить. Чтобы дать отдельное место, запустите её веб- или Android-версию в капсуле.
+- **IP-адрес** меняется только у программ и капсул, которым вы назначили прокси или сервер WireGuard.
+- **Место из виртуального GPS одно на все программы Windows.** Чтобы дать отдельное, запустите веб- или Android-версию приложения в капсуле.
 - **Классические программы** Windows разрешает или запрещает все сразу. Некоторые определяют место в обход этой настройки, например по IP.
 - **Первый запрос к сайту,** открытому по ссылке или из адресной строки, может уйти с вашим обычным языком. Геолокация и пояс к загрузке страницы уже подменены, язык исправится после обновления. Кнопка «Открыть» в панели лишена этой проблемы.
 - Отпечаток устройства, история аккаунта и репутация IP не маскируются, антифрод на них опирается.
