@@ -1,0 +1,66 @@
+name: routing
+on:
+  push:
+    branches: [main, "release/**"]
+    paths: ["src/**", "tests/routing/**", ".github/workflows/routing.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  traffic:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: latest }
+          - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: tags/v1.12.25 }
+          - { os: windows-latest, file: windows-amd64.zip, engine: latest }
+          - { os: macos-15, file: darwin-arm64.tar.gz, engine: latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev pkg-config wireguard-tools
+      - run: cargo build --release --locked
+      - name: Official sing-box, checksum compared with the one GitHub publishes
+        run: |
+          mkdir kit engine && cd engine
+          gh api repos/SagerNet/sing-box/releases/${{ matrix.engine }} --jq '.assets[] | select(.name | test("^sing-box-[0-9.]+-${{ matrix.file }}$")) | "\(.browser_download_url) \(.digest)"' > found
+          read -r url digest < found
+          echo "$url $digest"
+          curl -fsSL -o archive "$url"
+          sum=$(openssl dgst -sha256 -r archive | cut -d' ' -f1)
+          [ "sha256:$sum" = "$digest" ]
+          case "$url" in *.zip) 7z x archive ;; *) tar xf archive ;; esac
+          find . -name 'sing-box' -type f -exec cp {} ../kit/ \; -o -name '*.exe' -exec cp {} ../kit/ \; -o -name '*.dll' -exec cp {} ../kit/ \;
+          cp ../target/release/geoshift* ../kit/ 2>/dev/null || true
+          rustc -O -o ../kit/probe${{ runner.os == 'Windows' && '.exe' || '' }} ../tests/routing/probe.rs
+          ls ../kit
+      - name: WireGuard server
+        if: runner.os == 'Linux'
+        run: |
+          # The tunnel's far end lives in its own network namespace. / Дальний конец туннеля живёт в своём сетевом пространстве.
+          wg genkey | tee server.key | wg pubkey > server.pub
+          wg genkey | tee client.key | wg pubkey > client.pub
+          sudo ip netns add far
+          sudo ip link add wg-far type wireguard
+          sudo wg set wg-far listen-port 51820 private-key server.key peer "$(cat client.pub)" allowed-ips 10.9.0.2/32
+          sudo ip link set wg-far netns far
+          sudo ip -n far addr add 10.9.0.1/24 dev wg-far
+          sudo ip -n far link set wg-far up
+          mkdir far && printf EXIT-WG > far/index.html
+          sudo ip netns exec far python3 -m http.server 80 --bind 10.9.0.1 --directory far > /dev/null 2>&1 &
+          printf '[Interface]\nPrivateKey = %s\nAddress = 10.9.0.2/32\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0\nEndpoint = 127.0.0.1:51820\n' "$(cat client.key)" "$(cat server.pub)" > wg.conf
+      - name: Programs with different addresses
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo python3 tests/routing/run.py kit wg.conf 10.9.0.1 ;;
+            macOS) sudo python3 tests/routing/run.py kit ;;
+            *) python tests/routing/run.py kit ;;
+          esac

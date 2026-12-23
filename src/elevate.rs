@@ -52,8 +52,13 @@ pub fn run(program: &str, args: &[&str], wait: Option<u32>) -> Result<()> {
 #[cfg(not(windows))]
 pub fn run(program: &str, args: &[&str], wait: Option<u32>) -> Result<()> {
     use std::process::Command;
+    let root = Command::new("id").arg("-u").output().is_ok_and(|o| o.stdout.trim_ascii() == b"0");
     let mut cmd;
-    if cfg!(target_os = "macos") {
+    if root {
+        // Already an administrator, nothing to ask. / Права уже есть, спрашивать нечего.
+        cmd = Command::new(program);
+        cmd.args(args);
+    } else if cfg!(target_os = "macos") {
         let quote = |s: &str| format!("'{}'", s.replace('\'', r"'\''"));
         let line = std::iter::once(program).chain(args.iter().copied()).map(quote).collect::<Vec<_>>().join(" ");
         let line = if wait.is_none() { format!("{line} >/dev/null 2>&1 &") } else { line };
@@ -65,7 +70,7 @@ pub fn run(program: &str, args: &[&str], wait: Option<u32>) -> Result<()> {
         cmd.arg(program).args(args);
     }
     let mut child = cmd.spawn().context(s!("could not ask for administrator rights", "не удалось запросить права администратора"))?;
-    if wait.is_some() || cfg!(target_os = "macos") {
+    if wait.is_some() || (cfg!(target_os = "macos") && !root) {
         if !child.wait()?.success() {
             bail!("{}", s!("elevation was not confirmed", "подтверждение не получено"));
         }
