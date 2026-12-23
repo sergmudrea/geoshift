@@ -375,7 +375,7 @@ impl App {
         if i.capsules.iter().any(|o| o.config.name == c.name) {
             bail!("{}", s!("a capsule with this name already exists", "капсула с таким названием уже есть"));
         }
-        c.id = format!("c{}", OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000);
+        c.id = format!("c{}", next_id());
         i.capsules.push(Capsule { config: c, handle: Default::default() });
         i.store()
     }
@@ -385,7 +385,7 @@ impl App {
         let mut i = self.inner.lock().unwrap();
         // One program, one address: a new entry replaces the old one. / Одна программа — один адрес: новая запись заменяет старую.
         i.routes.retain(|o| !o.program.eq_ignore_ascii_case(&r.program));
-        r.id = format!("r{}", OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000);
+        r.id = format!("r{}", next_id());
         i.routes.push(r);
         i.store()
     }
@@ -464,6 +464,14 @@ impl App {
         });
         i.store()
     }
+}
+
+/// Time in milliseconds, but never the same twice. / Время в миллисекундах, но без повторов.
+fn next_id() -> i64 {
+    static LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    let now = (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
+    let last = LAST.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |l| Some(now.max(l + 1))).unwrap_or(now);
+    now.max(last + 1)
 }
 
 fn route_dir() -> std::path::PathBuf {
@@ -807,6 +815,12 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ids_never_repeat() {
+        let ids: std::collections::HashSet<_> = (0..1000).map(|_| next_id()).collect();
+        assert_eq!(ids.len(), 1000);
+    }
 
     #[test]
     fn foreign_sites_are_rejected() {
