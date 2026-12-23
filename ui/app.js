@@ -12,7 +12,7 @@ async function api(path, body) {
   try {
     r = await fetch(path, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   } catch {
-    throw new Error(tr("geoshift.exe is not answering. Start it again.", "Программа geoshift.exe не отвечает. Запустите её снова."));
+    throw new Error(tr("Geoshift is not answering. Start it again.", "Программа Geoshift не отвечает. Запустите её снова."));
   }
   const v = await r.json();
   if (!r.ok) throw new Error(v.error ?? tr(`Error ${r.status}`, `Ошибка ${r.status}`));
@@ -197,17 +197,17 @@ const capsuleForm = $("addCapsule");
 const hints = list => $("apps-list").replaceChildren(...list.map(v => new Option(v)));
 hints(webApps);
 capsuleForm.kind.onchange = async () => {
-  const android = capsuleForm.kind.value === "android";
-  $("targetText").textContent = android ? tr("Running emulator", "Запущенный эмулятор") : tr("App address", "Адрес приложения");
-  capsuleForm.target.placeholder = android ? "emulator-5554" : "web.telegram.org";
+  const kind = capsuleForm.kind.value, web = kind === "web";
+  $("targetText").textContent = web ? tr("App address", "Адрес приложения") : tr("Device", "Устройство");
+  capsuleForm.target.placeholder = web ? "web.telegram.org" : kind === "android" ? "emulator-5554" : "UDID";
   capsuleForm.target.value = "";
-  $("proxyBox").hidden = android;
-  hints(android ? [] : webApps);
-  if (!android) return;
-  const found = await api("/api/emulators").catch(fail);
-  if (!found || capsuleForm.kind.value !== "android") return;
-  hints(found.list);
-  if (found.list.length === 1) capsuleForm.target.value = found.list[0];
+  $("proxyBox").hidden = !web;
+  hints(web ? webApps : []);
+  if (web) return;
+  const found = await api(`/api/devices/${kind}`).catch(fail);
+  if (!found || capsuleForm.kind.value !== kind) return;
+  $("apps-list").replaceChildren(...found.list.map(([id, name]) => new Option(name, id)));
+  if (found.list.length === 1) capsuleForm.target.value = found.list[0][0];
   if (found.error) fail(new Error(found.error));
 };
 capsuleForm.onsubmit = async e => {
@@ -424,6 +424,11 @@ for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () =
     : tr("A Chromium browser is needed", "Нужен браузер на Chromium");
   $("steps").hidden = $("after").hidden = !chromium;
   $("wrong").hidden = chromium;
+  $("quit").onclick = async () => {
+    try { await api("/api/quit", {}); } catch {}
+    document.body.textContent = tr("Geoshift is closed. You can close this tab.", "Geoshift закрыт. Вкладку можно закрыть.");
+    document.body.className = "closed";
+  };
   $("folder").onclick = () => api("/api/folder", {}).catch(fail);
   $("lang").textContent = tr("Русский", "English");
   $("lang").onclick = () => api("/api/lang", { id: isRu ? "en" : "ru" }).then(() => location.reload(), fail);

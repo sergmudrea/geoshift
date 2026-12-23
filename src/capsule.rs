@@ -28,6 +28,10 @@ use std::{
 pub enum Kind {
     Web,
     Android,
+    /// iOS Simulator on a Mac / iOS Simulator на Mac
+    Simulator,
+    /// A connected iPhone in developer mode / Подключённый iPhone в режиме разработчика
+    Iphone,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -70,7 +74,10 @@ impl Config {
             Kind::Android if !is_emulator(&self.target) => {
                 bail!("{}", s!("choose a running emulator, for example emulator-5554", "выберите запущенный эмулятор, например emulator-5554"))
             }
-            Kind::Android => self.proxy.clear(),
+            Kind::Simulator | Kind::Iphone if !is_udid(&self.target) => {
+                bail!("{}", s!("choose a device from the list", "выберите устройство из списка"))
+            }
+            _ => self.proxy.clear(),
         }
         Ok(())
     }
@@ -78,6 +85,10 @@ impl Config {
 
 fn is_emulator(s: &str) -> bool {
     s.strip_prefix("emulator-").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_udid(s: &str) -> bool {
+    (24..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') && !s.starts_with('-')
 }
 
 /// Place right now: revision, profile and point. None means the override is off.
@@ -118,6 +129,8 @@ pub fn start(c: Config, dir: PathBuf, source: Source, h: Handle) -> Result<()> {
         let result = match c.kind {
             Kind::Web => web(&c, dir, &source, &h),
             Kind::Android => android(&c, &source, &h),
+            Kind::Simulator => simulator(&c, &source, &h),
+            Kind::Iphone => iphone(&c, &source, &h),
         };
         h.say(match result {
             Ok(()) => String::new(),
@@ -173,6 +186,8 @@ fn adb() -> Result<PathBuf> {
         .filter_map(std::env::var_os)
         .map(|r| PathBuf::from(r).join("platform-tools"))
         .collect();
+    dirs.push(crate::home().join("Library/Android/sdk/platform-tools"));
+    dirs.push(crate::home().join("Android/Sdk/platform-tools"));
     if let Some(l) = std::env::var_os("LOCALAPPDATA") {
         dirs.push(PathBuf::from(l).join("Android").join("Sdk").join("platform-tools"));
     }
@@ -194,8 +209,44 @@ fn run_adb(args: &[&str]) -> Result<String> {
     Ok(text)
 }
 
-pub fn emulators() -> Result<Vec<String>> {
-    Ok(parse_devices(&run_adb(&["devices"])?))
+/// Devices for the panel: id and name. / Устройства для панели: id и имя.
+pub fn devices(kind: &str) -> Result<Vec<(String, String)>> {
+    match kind {
+        "android" => Ok(parse_devices(&run_adb(&["devices"])?).into_iter().map(|d| (d.clone(), d)).collect()),
+        "simulator" => {
+            let hint = s!("the iOS Simulator needs a Mac with Xcode", "для iOS Simulator нужен Mac с Xcode");
+            parse_simulators(&run("xcrun", &["simctl", "list", "devices", "booted", "-j"]).context(hint)?)
+        }
+        _ => {
+            let hint = s!("pymobiledevice3 not found: pip install pymobiledevice3", "pymobiledevice3 не найден: pip install pymobiledevice3");
+            parse_iphones(&run("pymobiledevice3", &["usbmux", "list"]).context(hint)?)
+        }
+    }
+}
+
+fn run(program: &str, args: &[&str]) -> Result<String> {
+    let out = Command::new(program).args(args).stdin(Stdio::null()).output().with_context(|| program.to_string())?;
+    if !out.status.success() {
+        let text = String::from_utf8_lossy(&out.stderr);
+        bail!("{program}: {}", text.trim().lines().last().unwrap_or(""));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn parse_simulators(text: &str) -> Result<Vec<(String, String)>> {
+    let v: serde_json::Value = serde_json::from_str(text)?;
+    let all = v["devices"].as_object().into_iter().flat_map(|m| m.values()).filter_map(|l| l.as_array()).flatten();
+    Ok(all.filter_map(|d| Some((d["udid"].as_str()?.into(), d["name"].as_str()?.into()))).collect())
+}
+
+fn parse_iphones(text: &str) -> Result<Vec<(String, String)>> {
+    let v: Vec<serde_json::Value> = serde_json::from_str(text)?;
+    let mut list: Vec<(String, String)> = v
+        .iter()
+        .filter_map(|d| Some((d["Identifier"].as_str()?.into(), d["DeviceName"].as_str().unwrap_or("iPhone").into())))
+        .collect();
+    list.dedup(); // USB and Wi-Fi / USB и Wi-Fi
+    Ok(list)
 }
 
 fn parse_devices(text: &str) -> Vec<String> {
@@ -223,6 +274,78 @@ fn android(c: &Config, source: &Source, h: &Handle) -> Result<()> {
     Ok(())
 }
 
+fn simulator(c: &Config, source: &Source, h: &Handle) -> Result<()> {
+    let clear = || run("xcrun", &["simctl", "location", &c.target, "clear"]);
+    while !h.stop.load(Ordering::Relaxed) {
+        match source() {
+            Some((_, _, f)) => {
+                let at = format!("{:.7},{:.7}", f.point.lat, f.point.lon);
+                run("xcrun", &["simctl", "location", &c.target, "set", &at])?;
+                h.say(s!("running", "работает"));
+            }
+            None => {
+                clear()?;
+                h.say(s!("paused", "на паузе"));
+            }
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+    clear().map(drop)
+}
+
+/// Uses Apple's developer service, the one behind Xcode's location menu. The point holds while the tool runs.
+/// Служба Apple для разработчиков, та же, что у меню места в Xcode. Точка держится, пока работает инструмент.
+fn iphone(c: &Config, source: &Source, h: &Handle) -> Result<()> {
+    const TOOL: &str = "pymobiledevice3";
+    let mut child: Option<std::process::Child> = None;
+    let mut at = None;
+    let mut result = Ok(());
+    while !h.stop.load(Ordering::Relaxed) {
+        let now = source().map(|(_, _, f)| f.point);
+        let moved = match (at, now) {
+            (Some(a), Some(b)) => crate::geo::distance(a, b) > 20.0,
+            (a, b) => a != b,
+        };
+        if moved {
+            end(&mut child);
+            at = now;
+            if let Some(p) = now {
+                let (lat, lon) = (format!("{:.7}", p.lat), format!("{:.7}", p.lon));
+                let args = ["developer", "dvt", "simulate-location", "set", "--tunnel", &c.target, "--", &lat, &lon];
+                // An open stdin keeps the tool waiting. / Открытый ввод удерживает инструмент в работе.
+                let run = Command::new(TOOL).args(args).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn();
+                child = Some(run.context(TOOL)?);
+            }
+        }
+        h.say(if now.is_some() { s!("running", "работает") } else { s!("paused", "на паузе") });
+        thread::sleep(Duration::from_secs(1));
+        if let Some(Ok(Some(st))) = child.as_mut().map(|c| c.try_wait()) {
+            let mut text = String::new();
+            if let Some(mut e) = child.take().and_then(|c| c.stderr) {
+                let _ = std::io::Read::read_to_string(&mut e, &mut text);
+            }
+            if !st.success() {
+                let why = text.trim().lines().last().unwrap_or("").to_string();
+                result = Err(anyhow::anyhow!("{}", t!(
+                    "the iPhone did not accept the place: turn on Developer Mode and run \"sudo pymobiledevice3 remote tunneld\". {why}",
+                    "iPhone не принял место: включите режим разработчика и запустите «sudo pymobiledevice3 remote tunneld». {why}"
+                )));
+                break;
+            }
+        }
+    }
+    end(&mut child);
+    let _ = run(TOOL, &["developer", "dvt", "simulate-location", "clear", "--tunnel", &c.target]);
+    result
+}
+
+fn end(child: &mut Option<std::process::Child>) {
+    if let Some(mut c) = child.take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,6 +370,17 @@ mod tests {
             assert!(config(k, t, p).check().is_err(), "{t} {p}");
         }
         config(Kind::Android, "emulator-5554", "").check().unwrap();
+    }
+
+    #[test]
+    fn apple_devices_are_listed() {
+        let sim = r#"{"devices":{"iOS-26":[{"udid":"3F2504E0-4F89-11D3-9A0C-0305E82C3301","name":"iPhone 17","state":"Booted"}],"tvOS":[]}}"#;
+        assert_eq!(parse_simulators(sim).unwrap()[0].1, "iPhone 17");
+        let phone = r#"[{"Identifier":"00008110-001A2B3C4D5E801E","DeviceName":"My iPhone","ConnectionType":"USB"},{"Identifier":"00008110-001A2B3C4D5E801E","DeviceName":"My iPhone","ConnectionType":"Network"}]"#;
+        let list = parse_iphones(phone).unwrap();
+        assert_eq!(list.len(), 1);
+        config(Kind::Iphone, &list[0].0, "").check().unwrap();
+        assert!(config(Kind::Iphone, "--help", "").check().is_err());
     }
 
     #[test]

@@ -410,6 +410,10 @@ impl App {
         if dir.exists() {
             fs::remove_dir_all(&dir).with_context(|| t!("could not delete {}", "не удалить {}", dir.display()))?;
         }
+        let snap = browser::snap_dir(&dir);
+        if snap.exists() {
+            fs::remove_dir_all(snap)?;
+        }
         let mut i = self.inner.lock().unwrap();
         i.capsules.retain(|c| c.config.id != id);
         i.store()
@@ -449,7 +453,9 @@ impl Output {
             return Ok(Output::Tcp(l, vec![]));
         }
         let known = serialport::available_ports().unwrap_or_default();
-        if !known.iter().any(|p| p.port_name.eq_ignore_ascii_case(target)) {
+        // Virtual pairs from socat are not listed. / Виртуальных пар из socat в списке нет.
+        let device = target.starts_with("/dev/") && !target.contains("..") && Path::new(target).exists();
+        if !device && !known.iter().any(|p| p.port_name.eq_ignore_ascii_case(target)) {
             bail!("{}", t!("no COM port \"{target}\"; enter a COM port or a number such as 10110", "нет COM-порта «{target}»; укажите COM-порт или число, например 10110"));
         }
         let s = serialport::new(target, 9600).timeout(Duration::from_secs(2)).open();
@@ -502,8 +508,11 @@ fn write_extension(dir: &Path) -> Result<()> {
 /// Next to the program, where it is easy to find; AppData is hidden and serves as a fallback.
 /// Рядом с программой, где папку легко найти; скрытая AppData — запасной вариант.
 fn extension_dir() -> Result<std::path::PathBuf> {
-    let old = data_dir().join("extension");
+    let old = if cfg!(windows) { data_dir().join("extension") } else { crate::home().join("geoshift-extension") };
     let near = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("extension")));
+    // Installed packages keep programs in system folders, so only an existing folder is used there.
+    // Пакеты ставят программы в системные папки, поэтому там берём только уже существующую папку.
+    let near = near.filter(|n| cfg!(windows) || n.join("manifest.json").exists());
     if let Some(near) = near.filter(|n| write_extension(n).is_ok()) {
         // Keep an extension loaded from the old folder up to date. / Обновляем и загруженное из старой папки.
         if old.exists() {
@@ -515,11 +524,25 @@ fn extension_dir() -> Result<std::path::PathBuf> {
     Ok(old)
 }
 
+/// Time zone and point from a running panel. / Часовой пояс и точка из запущенной панели.
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+pub fn panel_place() -> Result<(String, Fix)> {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_secs(3))).build().into();
+    let no = || s!("the panel is not running", "панель не запущена");
+    let v: Value = agent.get(format!("http://127.0.0.1:{PORT}/api/state")).call().with_context(no)?.body_mut().read_json()?;
+    if v["on"] != true || v["main"].is_null() {
+        bail!("{}", s!("the override is off in the panel", "в панели подмена выключена"));
+    }
+    let zone = v["main"]["profile"]["timezone"].as_str().unwrap_or("").to_string();
+    Ok((zone, serde_json::from_value(v["main"]["fix"].clone())?))
+}
+
 fn open(target: &str) {
     let r = if cfg!(windows) {
         Command::new("rundll32").args(["url.dll,FileProtocolHandler", target]).spawn()
     } else {
-        Command::new("xdg-open").arg(target).spawn()
+        Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(target).spawn()
     };
     if r.is_err() {
         println!("{}", t!("Open by hand: {target}", "Откройте вручную: {target}"));
@@ -591,6 +614,10 @@ fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value
             open(&d.display().to_string());
             json!({})
         }),
+        "/api/quit" => {
+            STOP.store(true, Ordering::Relaxed);
+            Ok(json!({}))
+        }
         "/api/settings" => {
             open("ms-settings:privacy-location");
             Ok(json!({}))
@@ -600,7 +627,13 @@ fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value
             // Панель нужна в браузере с расширением. Запускаем только браузеры из списка.
             let found = browser::installed().into_iter().find(|i| i.exe.to_string_lossy() == b.id);
             let exe = found.with_context(|| t!("{} not found", "{} не найден", b.id))?.exe;
-            Command::new(exe).arg(format!("http://127.0.0.1:{PORT}/")).spawn()?;
+            let mut cmd = Command::new(&exe);
+            // On macOS a running application gets the address through `open`. / В macOS адрес передаёт `open`.
+            if let (true, Some(app)) = (cfg!(target_os = "macos"), exe.ancestors().nth(3)) {
+                cmd = Command::new("open");
+                cmd.arg("-a").arg(app);
+            }
+            cmd.arg(format!("http://127.0.0.1:{PORT}/")).spawn()?;
             Ok(json!({}))
         }),
         _ => return None,
@@ -631,15 +664,15 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
         "/i18n.js" => (JS, include_bytes!("../ui/i18n.js").to_vec()),
         "/app.js" => (JS, include_bytes!("../ui/app.js").to_vec()),
         "/style.css" => (CSS, include_bytes!("../ui/style.css").to_vec()),
-        "/leaflet.js" => (JS, include_bytes!("../ui/leaflet.js").to_vec()),
-        "/leaflet.css" => (CSS, include_bytes!("../ui/leaflet.css").to_vec()),
+        "/leaflet.js" => (JS, include_bytes!("../ui/leaflet/leaflet.js").to_vec()),
+        "/leaflet.css" => (CSS, include_bytes!("../ui/leaflet/leaflet.css").to_vec()),
         "/icon.png" => ("image/png", include_bytes!("../extension/icon48.png").to_vec()),
         "/check/" => (HTML, format!("{}{}", check::PAGE, include_str!("../ui/check.html")).into()),
         "/check/sw.js" => (JS, check::SW.into()),
         "/check/lang" => ("text/plain", header(req, "Accept-Language").into()),
         "/api/state" => (JSON, app.state().to_string().into()),
-        "/api/emulators" => {
-            let v = match capsule::emulators() {
+        "/api/devices/android" | "/api/devices/simulator" | "/api/devices/iphone" => {
+            let v = match capsule::devices(path.rsplit('/').next().unwrap_or("")) {
                 Ok(list) => json!({"list": list}),
                 Err(e) => json!({"list": [], "error": format!("{e:#}")}),
             };
@@ -651,7 +684,7 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
         "/api/info" => {
             let ports: Vec<_> = serialport::available_ports().unwrap_or_default().into_iter().map(|p| p.port_name).collect();
             let v = json!({"version": env!("CARGO_PKG_VERSION"), "extension": ext.display().to_string(), "ports": ports,
-                "browsers": browser::installed()});
+                "os": std::env::consts::OS, "browsers": browser::installed()});
             (JSON, v.to_string().into())
         }
         _ => return None,

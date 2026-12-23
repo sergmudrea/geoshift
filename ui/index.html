@@ -12,6 +12,7 @@
 <main>
   <header>
     <h1>Geoshift</h1>
+    <button type="button" id="quit" class="link">Quit</button>
     <button type="button" id="lang" class="link">Русский</button>
     <button type="button" id="power" class="badge" role="switch" aria-checked="false" disabled>Off</button>
   </header>
@@ -103,7 +104,7 @@
     <form id="addCapsule">
       <div class="row">
         <label>App name <input name="name" placeholder="Telegram, Berlin" autocomplete="off" required></label>
-        <label>Type <select name="kind"><option value="web">Web app</option><option value="android">Android emulator</option></select></label>
+        <label>Type <select name="kind"><option value="web">Web app</option><option value="android">Android emulator</option><option value="simulator">iOS Simulator</option><option value="iphone">Connected iPhone</option></select></label>
       </div>
       <label><span id="targetText">App address</span> <input name="target" list="apps-list" placeholder="web.telegram.org" autocomplete="off" required></label>
       <datalist id="apps-list"></datalist>

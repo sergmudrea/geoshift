@@ -1,0 +1,30 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f7f5, #14201d); --field: light-dark(#fff, #1d2c28); --ink: light-dark(#13241f, #e6efeb);
+  --muted: light-dark(#51655e, #9fb3ac); --line: light-dark(#c3d0ca, #3a4d47); --accent: light-dark(#0f5c4d, #6fcfb6); --on: light-dark(#fff, #0c1f1a);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+#map { flex: 1; min-height: 160px; background: light-dark(#dfe7e2, #1b2926); }
+@media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.85); } }
+#search { position: absolute; z-index: 1000; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; }
+#results { position: absolute; z-index: 1000; top: calc(68px + env(safe-area-inset-top)); left: 12px; right: 12px; margin: 0; padding: 0; list-style: none; max-height: 45vh; overflow: auto; background: var(--field); border-radius: 10px; box-shadow: 0 6px 20px #0004; }
+#results button { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; text-align: left; background: none; }
+main { padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; max-height: 60%; overflow: auto; }
+p { margin: 0; overflow-wrap: anywhere; }
+input { width: 100%; min-height: 48px; padding: 8px 12px; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+button { min-height: 48px; padding: 8px 16px; font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+button:disabled { opacity: .5; }
+.primary { flex: 1; background: var(--accent); border-color: var(--accent); color: var(--on); font-weight: 600; }
+.primary.on { background: #c96a00; border-color: #c96a00; color: #fff; }
+.row, #site { display: flex; gap: 10px; }
+.row label { flex: 1; font-size: 14px; color: var(--muted); }
+.row label input { margin-top: 4px; }
+#notice { padding: 12px; border-radius: 10px; background: light-dark(#fff3dc, #33290f); }
+#notice button { margin-top: 8px; display: block; }
+#saved { list-style: none; margin: 0; padding: 0; }
+#saved li { display: flex; border-top: 1px solid var(--line); }
+#saved button { border: 0; background: none; color: var(--accent); }
+#saved button:first-child { flex: 1; text-align: left; padding-left: 0; }

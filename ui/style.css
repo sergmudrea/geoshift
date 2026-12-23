@@ -46,7 +46,8 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: 13px; }
 button:disabled { opacity: .55; cursor: default; }
 .buttons { display: flex; flex-wrap: wrap; gap: 10px 16px; }
-#lang { margin-left: auto; margin-right: 14px; }
+header { gap: 14px; }
+#quit { margin-left: auto; }
 #error {
   position: fixed; cursor: pointer; left: 16px; bottom: 16px; width: 368px; max-width: calc(100vw - 32px); margin: 0; z-index: 1000;
   padding: 12px 14px; border-radius: 8px; background: light-dark(#ffe6df, #4a2015); color: var(--bad);
@@ -109,3 +110,4 @@ label select { display: block; width: 100%; margin-top: 4px; font-size: 15px; }
 .capsules li > span:first-child { flex: 1 0 100%; font-weight: 600; }
 .capsules small { flex: 1 0 100%; overflow-wrap: anywhere; }
 .capsules select { flex: 1; min-width: 0; }
+body.closed { display: block; padding: 40px; }

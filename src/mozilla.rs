@@ -10,28 +10,52 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const PREFS: [&str; 2] = ["geo.provider.network.url", "geo.provider.ms-windows-location"];
+const URL: &str = "geo.provider.network.url";
+/// System sources that would answer instead of the program. / Системные источники, которые ответили бы вместо программы.
+const SOURCES: &[&str] = if cfg!(windows) {
+    &["geo.provider.ms-windows-location"]
+} else if cfg!(target_os = "macos") {
+    &["geo.provider.use_corelocation"]
+} else {
+    &["geo.provider.use_geoclue", "geo.provider.use_gpsd"]
+};
 
 fn lines(port: u16) -> String {
-    format!(
-        "user_pref(\"{}\", \"http://127.0.0.1:{port}/firefox/geo\");\nuser_pref(\"{}\", false);\n",
-        PREFS[0], PREFS[1]
-    )
+    let mut t = format!("user_pref(\"{URL}\", \"http://127.0.0.1:{port}/firefox/geo\");\n");
+    for s in SOURCES {
+        t += &format!("user_pref(\"{s}\", false);\n");
+    }
+    t
+}
+
+/// Folders that hold profiles. / Папки с профилями.
+fn roots() -> Vec<PathBuf> {
+    let home = crate::home();
+    if cfg!(target_os = "macos") {
+        let base = home.join("Library/Application Support");
+        return ["Firefox", "librewolf", "Waterfox", "Floorp", "zen"].map(|b| base.join(b).join("Profiles")).into();
+    }
+    if cfg!(windows) {
+        let Some(base) = std::env::var_os("APPDATA").map(PathBuf::from) else { return vec![] };
+        return ["Mozilla/Firefox", "librewolf", "Waterfox", "Floorp", "zen"].map(|b| base.join(b).join("Profiles")).into();
+    }
+    [".mozilla/firefox", ".config/mozilla/firefox", "snap/firefox/common/.mozilla/firefox", ".librewolf", ".waterfox", ".floorp", ".zen"]
+        .map(|b| home.join(b))
+        .into()
 }
 
 /// Real profiles contain prefs.js. / В настоящих профилях есть prefs.js.
 fn profiles() -> Vec<PathBuf> {
-    let Some(root) = std::env::var_os("APPDATA").map(PathBuf::from) else { return vec![] };
-    [r"Mozilla/Firefox", "librewolf", "Waterfox", "Floorp", "zen"]
-        .iter()
-        .filter_map(|b| fs::read_dir(root.join(b).join("Profiles")).ok())
+    roots()
+        .into_iter()
+        .filter_map(|r| fs::read_dir(r).ok())
         .flat_map(|d| d.flatten().map(|e| e.path()))
         .filter(|p| p.join("prefs.js").exists())
         .collect()
 }
 
 fn ours(line: &str) -> bool {
-    PREFS.iter().any(|p| line.trim_start().starts_with(&format!("user_pref(\"{p}\"")))
+    SOURCES.iter().chain([&URL]).any(|p| line.trim_start().starts_with(&format!("user_pref(\"{p}\"")))
 }
 
 fn without(text: &str) -> String {
@@ -41,6 +65,17 @@ fn without(text: &str) -> String {
 /// A running Firefox holds this file and rewrites prefs.js on exit.
 /// Запущенный Firefox держит этот файл и при выходе переписывает prefs.js.
 fn running(profile: &Path) -> bool {
+    if cfg!(not(windows)) {
+        // Firefox leaves a link to "address:+pid"; macOS only keeps the lock file open.
+        // Firefox оставляет ссылку «адрес:+pid»; в macOS только держит файл открытым.
+        let ok = |c: &mut std::process::Command| c.output().is_ok_and(|o| o.status.success());
+        if cfg!(target_os = "macos") {
+            return ok(std::process::Command::new("lsof").arg("-t").arg(profile.join(".parentlock")));
+        }
+        let link = fs::read_link(profile.join("lock")).unwrap_or_default();
+        let pid = link.to_string_lossy().rsplit('+').next().unwrap_or("").to_string();
+        return !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) && ok(std::process::Command::new("kill").args(["-0", &pid]));
+    }
     let lock = profile.join("parent.lock");
     lock.exists() && fs::OpenOptions::new().write(true).open(lock).is_err()
 }

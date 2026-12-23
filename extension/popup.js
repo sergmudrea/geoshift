@@ -13,7 +13,7 @@ async function show() {
   document.documentElement.lang = s.lang;
   $("onText").textContent = tr("Override in this tab", "Подмена в этой вкладке");
   $("panel").textContent = tr("Open the panel", "Открыть панель");
-  $("place").textContent = s.active ? `${s.label} (${s.timezone})` : tr("No place set. Start geoshift.exe and apply a place in the panel.", "Место не задано. Запустите geoshift.exe и примените место в панели.");
+  $("place").textContent = s.active ? `${s.label} (${s.timezone})` : tr("No place set. Start Geoshift and apply a place in the panel.", "Место не задано. Запустите Geoshift и примените место в панели.");
   $("on").checked = s.on;
   $("on").disabled = !s.active || s.all;
 }

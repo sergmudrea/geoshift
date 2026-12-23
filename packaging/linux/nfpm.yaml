@@ -1,0 +1,16 @@
+name: geoshift
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: devel
+maintainer: Serghei Mudrea <sergmudrea@users.noreply.github.com>
+description: Location simulator for testing browsers and apps
+homepage: https://github.com/sergmudrea/geoshift
+contents:
+  - { src: target/release/geoshift, dst: /usr/bin/geoshift, file_info: { mode: 0755 } }
+  - { src: packaging/linux/geoshift.desktop, dst: /usr/share/applications/geoshift.desktop }
+  - { src: packaging/linux/geoshift.png, dst: /usr/share/icons/hicolor/256x256/apps/geoshift.png }
+overrides:
+  deb: { depends: [libssl3, xdg-utils] }
+  rpm: { depends: [openssl-libs, xdg-utils] }
+  archlinux: { depends: [openssl, xdg-utils] }

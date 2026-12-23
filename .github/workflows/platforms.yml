@@ -1,0 +1,171 @@
+name: platforms
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: write
+env:
+  VERSION: 0.5.0
+  # Files go to a draft release: only the owner sees it until it is published.
+  # Файлы попадают в черновик релиза: до публикации его видит только владелец.
+  UPLOAD: ${{ startsWith(github.ref, 'refs/tags/v') }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --title "Geoshift $VERSION" --notes "See README.md / См. README.md"
+
+  linux:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, arch: amd64 }
+          - { runner: ubuntu-22.04-arm, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
+    env: { ARCH: "${{ matrix.arch }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - run: sh .github/smoke.sh target/release/geoshift
+      - name: Packages
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.41.3
+          mkdir dist
+          for p in deb rpm archlinux; do "$(go env GOPATH)/bin/nfpm" package -f packaging/linux/nfpm.yaml -p $p -t dist/; done
+          tar -C target/release -czf dist/geoshift-$VERSION-linux-$ARCH.tar.gz geoshift
+          ls -la dist
+      - name: Install on Debian, Ubuntu, Fedora and Arch
+        run: |
+          try() { docker run --rm -v "$PWD:/w:ro" "$1" sh -ec "$2 >/log 2>&1 || { tail -20 /log; exit 1; }; sh /w/.github/smoke.sh geoshift"; }
+          try debian:12 'apt-get update && apt-get install -y curl /w/dist/*.deb'
+          try ubuntu:24.04 'apt-get update && apt-get install -y curl /w/dist/*.deb'
+          try fedora:latest 'dnf install -y curl /w/dist/*.rpm'
+          if [ $ARCH = amd64 ]; then try archlinux:latest 'pacman -Syu --noconfirm curl && pacman -U --noconfirm /w/dist/*.pkg.tar.zst'; fi
+      - if: env.UPLOAD == 'true'
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  linux-system:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config geoclue-2.0 geoclue-2-demo
+      - run: cargo build --locked
+      - name: GeoClue reports the place
+        run: |
+          printf '[geoclue-where-am-i]\nallowed=true\nsystem=true\nusers=\n' | sudo tee /etc/geoclue/conf.d/90-test.conf
+          sudo target/debug/geoshift system --lat 52.5 --lon 13.4 --lang de --accuracy 5 &
+          sleep 3; cat /etc/geolocation
+          sudo systemctl restart geoclue
+          timeout 25 /usr/libexec/geoclue-2.0/demos/where-am-i -t 15 -a 8 | tee /tmp/where || true
+          sudo pkill -INT -x geoshift; sleep 2
+          grep -q '52[.,][45]' /tmp/where
+          test ! -e /etc/geolocation
+
+  freebsd:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          envs: VERSION
+          prepare: pkg install -y rust curl
+          run: |
+            set -eu
+            cargo build --release --locked
+            sh .github/smoke.sh target/release/geoshift
+            mkdir -p dist stage/usr/local/bin
+            cp target/release/geoshift stage/usr/local/bin/
+            printf 'name: geoshift\nversion: "%s"\norigin: devel/geoshift\ncomment: Location simulator for testing\nwww: https://github.com/sergmudrea/geoshift\nmaintainer: sergmudrea@users.noreply.github.com\nprefix: /usr/local\ndesc: Location simulator for testing browsers and apps\n' "$VERSION" > stage/+MANIFEST
+            echo /usr/local/bin/geoshift > stage/plist
+            pkg create -M stage/+MANIFEST -p stage/plist -r stage -o dist
+            pkg add dist/geoshift-$VERSION.pkg
+            geoshift --version
+            mv dist/geoshift-$VERSION.pkg dist/geoshift-$VERSION-freebsd-amd64.pkg
+      - if: env.UPLOAD == 'true'
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+
+  macos:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo test --locked -- --include-ignored --test-threads=1
+      - run: |
+          cargo build --release --locked --target x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin
+          sh packaging/macos/bundle.sh "$VERSION"
+      - run: sh .github/smoke.sh dist/Geoshift.app/Contents/MacOS/geoshift
+      - name: Place in the iOS Simulator
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[]][0].udid')
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" >/dev/null
+          KEEP=1 sh .github/smoke.sh dist/Geoshift.app/Contents/MacOS/geoshift
+          u=http://127.0.0.1:47800
+          post() { curl -sf -H "Origin: $u" -d "$2" "$u$1"; }
+          curl -sf "$u/api/devices/simulator" | tee /dev/stderr | grep -q "$id"
+          c=$(post /api/capsules "{\"name\":\"sim\",\"kind\":\"simulator\",\"target\":\"$id\",\"place\":\"main\"}" | jq -r '.capsules[0].id')
+          post /api/capsules/start "{\"id\":\"$c\"}" >/dev/null; sleep 5
+          curl -sf "$u/api/state" | jq -e '.capsules[0] | (.running and (.status == "running"))'
+          post /api/quit '{}'
+      - if: env.UPLOAD == 'true'
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+
+  ios:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen && cd mobile/ios && xcodegen
+      - name: Tests in the simulator
+        working-directory: mobile/ios
+        run: |
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          xcodebuild test -scheme Geoshift -destination "id=$id" CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Unsigned IPA
+        working-directory: mobile/ios
+        run: |
+          xcodebuild build -scheme Geoshift -configuration Release -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+          mkdir Payload && cp -r build/Build/Products/Release-iphoneos/Geoshift.app Payload/
+          zip -qry "Geoshift-$VERSION-ios-unsigned.ipa" Payload && ls -la *.ipa
+      - if: env.UPLOAD == 'true'
+        run: gh release upload "$GITHUB_REF_NAME" mobile/ios/*.ipa --clobber
+
+  android:
+    needs: draft
+    if: ${{ !cancelled() && needs.draft.result != 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - run: gradle -p mobile/android assembleDebug lintDebug
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Tests in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: gradle -p mobile/android connectedDebugAndroidTest
+      - run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "Geoshift-$VERSION-android.apk" && ls -la *.apk
+      - if: env.UPLOAD == 'true'
+        run: gh release upload "$GITHUB_REF_NAME" *.apk --clobber

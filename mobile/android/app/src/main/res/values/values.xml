@@ -1,0 +1,9 @@
+<resources>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+    <string name="channel">Simulated location</string>
+    <string name="active">Simulated location is on</string>
+    <string name="stop">Stop</string>
+</resources>

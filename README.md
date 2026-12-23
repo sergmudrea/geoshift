@@ -76,7 +76,7 @@ cargo test -- --ignored   # needs Chrome; briefly changes and restores a Windows
 
 Needs Rust 1.85 or later. `src/` is the program and local server, which listens only on `127.0.0.1` and rejects commands from other sites. `extension/` is the browser extension, `ui/` is the panel. Settings and cache are in `%LOCALAPPDATA%\geoshift`.
 
-Address search uses the public Nominatim server, at most one request per second; set your own with `geoshift ui --geocoder https://...`. Address and map data © OpenStreetMap contributors, ODbL. The map uses Leaflet (`ui/leaflet-LICENSE`).
+Address search uses the public Nominatim server, at most one request per second; set your own with `geoshift ui --geocoder https://...`. Address and map data © OpenStreetMap contributors, ODbL. The map uses Leaflet (`ui/leaflet/leaflet-LICENSE`).
 
 ---
 
@@ -150,7 +150,7 @@ Address search uses the public Nominatim server, at most one request per second;
 
 - `src/` — программа и локальный сервер. Он слушает только `127.0.0.1` и отклоняет команды с чужих сайтов.
 - `extension/` — расширение Chrome и Edge на `chrome.debugger`, те же команды, что у эмуляции в DevTools.
-- `ui/` — панель. Карта: Leaflet, лицензия в `ui/leaflet-LICENSE`.
+- `ui/` — панель. Карта: Leaflet, лицензия в `ui/leaflet/leaflet-LICENSE`.
 
 Настройки и кеш лежат в `%LOCALAPPDATA%\geoshift`. Адреса ищет публичный Nominatim, не чаще раза в секунду. Свой сервер: `geoshift ui --geocoder https://...`.
 

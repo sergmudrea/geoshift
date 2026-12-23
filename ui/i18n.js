@@ -83,7 +83,9 @@ const RU = {
   "Android emulator": "Android-эмулятор",
   "App address": "Адрес приложения",
   "Proxy": "Прокси",
-  "Create capsule": "Создать капсулу"
+  "Create capsule": "Создать капсулу",
+  "Connected iPhone": "Подключённый iPhone",
+  "Quit": "Закрыть программу"
 };
 const isRu = document.documentElement.lang === "ru";
 const tr = (en, ru) => isRu ? ru : en;

@@ -11,6 +11,9 @@ mod nmea;
 mod profile;
 #[cfg(windows)]
 mod system;
+#[cfg(target_os = "linux")]
+#[path = "system_linux.rs"]
+mod system;
 mod track;
 mod ui;
 
@@ -113,16 +116,19 @@ enum Cmd {
         #[arg(long, default_value_t = 600, value_parser = clap::value_parser!(u32).range(1..=86_400))]
         seconds: u32,
     },
-    /// Windows location and/or time zone (until Ctrl+C) / Системная геолокация и/или часовой пояс Windows (до Ctrl+C)
+    /// System location and/or time zone on Windows and Linux (until Ctrl+C) / Системная геолокация и часовой пояс в Windows и Linux (до Ctrl+C)
     System {
         #[command(flatten)]
         run: Run,
-        /// Also change the Windows time zone (restored on exit) / Сменить и часовой пояс Windows (вернётся при выходе)
+        /// Also change the system time zone (restored on exit) / Сменить и системный часовой пояс (вернётся при выходе)
         #[arg(long)]
         set_timezone: bool,
         /// Time zone only, no location / Только часовой пояс, без геолокации
         #[arg(long, requires = "set_timezone")]
         timezone_only: bool,
+        /// Follow the current place of the running panel / Следовать за текущим местом запущенной панели
+        #[arg(long)]
+        panel: bool,
     },
     /// Restore the time zone if the window was closed without Ctrl+C / Вернуть прежний часовой пояс, если окно закрыли без Ctrl+C
     Restore,
@@ -167,9 +173,20 @@ struct Web {
     browser: Option<PathBuf>,
 }
 
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
+}
+
 fn data_dir() -> PathBuf {
-    let root = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-    root.unwrap_or_else(std::env::temp_dir).join("geoshift")
+    let var = |n: &str| std::env::var_os(n).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let root = var("LOCALAPPDATA").unwrap_or_else(|| {
+        if cfg!(target_os = "macos") {
+            home().join("Library/Application Support")
+        } else {
+            var("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local/share"))
+        }
+    });
+    root.join("geoshift")
 }
 
 fn prepare(place: &Place, c: &Common) -> Result<(Resolved, Profile, Track)> {
@@ -357,25 +374,30 @@ fn run() -> Result<bool> {
             let (_, p, _) = prepare(&run.place, &run.common)?;
             println!("{}", serde_json::to_string_pretty(&p)?);
         }
-        #[cfg(windows)]
-        Some(Cmd::System { run, set_timezone, timezone_only }) => {
-            let (_, p, mut t) = prepare(&run.place, &run.common)?;
-            describe(&p);
+        #[cfg(any(windows, target_os = "linux"))]
+        Some(Cmd::System { run, set_timezone, timezone_only, panel }) => {
+            let (zone, mut next): (String, Box<dyn FnMut() -> Result<track::Fix>>) = if panel {
+                (ui::panel_place()?.0, Box::new(|| ui::panel_place().map(|p| p.1)))
+            } else {
+                let (_, p, mut t) = prepare(&run.place, &run.common)?;
+                describe(&p);
+                (p.timezone, Box::new(move || Ok(t.next(1.0))))
+            };
             let loc = if timezone_only { None } else { Some(system::Override::new()?) };
             if let Some(l) = &loc {
-                l.set(&t.next(1.0))?;
-                println!("{}", t!("Windows location is overridden.", "Геолокация Windows подменена."));
+                l.set(&next()?)?;
+                println!("{}", t!("System location is overridden.", "Системная геолокация подменена."));
             }
             let backup = data_dir().join("timezone.bak");
             if set_timezone {
-                println!("{}", t!("Windows time zone: {}", "Часовой пояс Windows: {}", system::set_timezone(&p.timezone, &backup)?));
+                println!("{}", t!("System time zone: {}", "Системный часовой пояс: {}", system::set_timezone(&zone, &backup)?));
             }
             println!("{}", t!("Ctrl+C restores everything.", "Ctrl+C — вернуть всё как было."));
             let mut result = Ok(());
             while !STOP.load(Ordering::Relaxed) && result.is_ok() {
                 thread::sleep(Duration::from_secs(1));
                 if let Some(l) = &loc {
-                    result = l.set(&t.next(1.0));
+                    result = next().and_then(|f| l.set(&f));
                 }
             }
             if set_timezone {
@@ -383,13 +405,13 @@ fn run() -> Result<bool> {
             }
             result?;
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         Some(Cmd::Restore) => match system::restore_timezone(&data_dir().join("timezone.bak"))? {
             Some(tz) => println!("{}", t!("Time zone restored: {tz}", "Часовой пояс возвращён: {tz}")),
             None => println!("{}", t!("Nothing to restore.", "Возвращать нечего.")),
         },
-        #[cfg(not(windows))]
-        Some(Cmd::System { .. } | Cmd::Restore) => bail!("{}", t!("this command works only on Windows", "эта команда работает только в Windows")),
+        #[cfg(not(any(windows, target_os = "linux")))]
+        Some(Cmd::System { .. } | Cmd::Restore) => bail!("{}", t!("this command works only on Windows and Linux", "эта команда работает только в Windows и Linux")),
     }
     Ok(true)
 }

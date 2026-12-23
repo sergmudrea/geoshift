@@ -25,7 +25,7 @@ impl Rng {
     }
 }
 
-#[derive(Clone, Copy, Debug, serde::Serialize)]
+#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize)]
 pub struct Fix {
     pub point: Point,
     pub accuracy: f64,

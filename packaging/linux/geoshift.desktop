@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Geoshift
+Comment=Location simulator for testing
+Comment[ru]=Симулятор местоположения для тестирования
+Exec=geoshift
+Icon=geoshift
+Terminal=false
+Categories=Development;

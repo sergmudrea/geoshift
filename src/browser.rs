@@ -55,7 +55,11 @@ fn engine(exe: &Path) -> &'static str {
     match exe.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase().as_str() {
         "firefox" | "librewolf" | "waterfox" | "floorp" | "zen" => "mozilla",
         // "browser" is Yandex, "launcher" is Opera. / "browser" — Яндекс, "launcher" — Opera.
-        "chrome" | "msedge" | "brave" | "opera" | "launcher" | "vivaldi" | "browser" | "chromium" | "google-chrome" => "chromium",
+        "chrome" | "msedge" | "brave" | "opera" | "launcher" | "vivaldi" | "browser" | "chromium" => "chromium",
+        // Names on Linux, FreeBSD and macOS. / Имена в Linux, FreeBSD и macOS.
+        "google-chrome" | "google-chrome-stable" | "chromium-browser" | "microsoft-edge" | "microsoft-edge-stable"
+        | "brave-browser" | "vivaldi-stable" | "yandex-browser" | "google chrome" | "microsoft edge" | "brave browser"
+        | "yandex" => "chromium",
         _ => "",
     }
 }
@@ -108,14 +112,45 @@ pub fn installed() -> Vec<Installed> {
             known("Microsoft Edge", Path::new(&root).join(r"Microsoft\Edge\Application\msedge.exe"));
         }
     }
-    known("Google Chrome", "/usr/bin/google-chrome".into());
-    known("Chromium", "/usr/bin/chromium".into());
+    for dir in ["/usr/bin", "/usr/local/bin", "/snap/bin"] {
+        for (name, exe) in [
+            ("Google Chrome", "google-chrome"),
+            ("Google Chrome", "google-chrome-stable"),
+            ("Chromium", "chromium"),
+            ("Chromium", "chromium-browser"),
+            ("Chromium", "chrome"),
+            ("Microsoft Edge", "microsoft-edge"),
+            ("Brave", "brave-browser"),
+            ("Brave", "brave"),
+            ("Opera", "opera"),
+            ("Vivaldi", "vivaldi"),
+            ("Yandex Browser", "yandex-browser"),
+            ("Firefox", "firefox"),
+        ] {
+            known(name, Path::new(dir).join(exe));
+        }
+    }
+    for app in ["Google Chrome", "Chromium", "Microsoft Edge", "Brave Browser", "Opera", "Vivaldi", "Yandex", "Firefox"] {
+        let exe = format!("{app}.app/Contents/MacOS/{}", if app == "Firefox" { "firefox" } else { app });
+        known(app, Path::new("/Applications").join(&exe));
+        known(app, crate::home().join("Applications").join(&exe));
+    }
     list.retain(|b| !b.engine.is_empty() && b.exe.exists());
     let rank = |b: &Installed| (b.engine != "chromium", !b.exe.to_string_lossy().to_lowercase().contains("chrome"), b.name.clone());
     list.sort_by_key(rank);
     let mut seen = std::collections::HashSet::new();
     list.retain(|b| seen.insert(b.exe.to_string_lossy().to_lowercase()));
+    if cfg!(not(windows)) {
+        // The same browser often has several commands. / У одного браузера часто несколько команд.
+        let mut names = std::collections::HashSet::new();
+        list.retain(|b| names.insert(b.name.clone()));
+    }
     list
+}
+
+/// Snap browsers may write only to their own folder. / Браузеры из Snap пишут только в свою папку.
+pub fn snap_dir(dir: &Path) -> PathBuf {
+    crate::home().join("snap/chromium/common/geoshift").join(dir.file_name().unwrap_or_default())
 }
 
 fn write_preferences(dir: &Path, p: &Profile, proxy: bool, app: bool) -> Result<()> {
@@ -152,13 +187,14 @@ impl Browser {
         if opt.proxy.as_deref().is_some_and(|p| p.contains('@')) {
             bail!("{}", t!("Chrome does not accept a login and password in the proxy address: use a proxy without authentication or with access by IP", "Chrome не принимает логин и пароль в адресе прокси: нужен прокси без авторизации или с доступом по IP"));
         }
-        fs::create_dir_all(&opt.data_dir)?;
-        write_preferences(&opt.data_dir, profile, opt.proxy.is_some(), opt.app.is_some())?;
+        let dir = if exe.starts_with("/snap") { snap_dir(&opt.data_dir) } else { opt.data_dir.clone() };
+        fs::create_dir_all(&dir)?;
+        write_preferences(&dir, profile, opt.proxy.is_some(), opt.app.is_some())?;
 
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let mut cmd = Command::new(&exe);
         cmd.arg(format!("--remote-debugging-port={port}"))
-            .arg(format!("--user-data-dir={}", opt.data_dir.display()))
+            .arg(format!("--user-data-dir={}", dir.display()))
             .arg(format!("--lang={}", profile.locale()))
             .args(["--no-first-run", "--no-default-browser-check"])
             .env("LANGUAGE", profile.locale().replace('-', "_"))
