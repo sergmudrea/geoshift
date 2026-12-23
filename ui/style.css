@@ -112,3 +112,7 @@ label select { display: block; width: 100%; margin-top: 4px; font-size: 15px; }
 .capsules small { flex: 1 0 100%; overflow-wrap: anywhere; }
 .capsules select { flex: 1; min-width: 0; }
 body.closed { display: block; padding: 40px; }
+/* Program names stay whole, the server address wraps. / Имя программы не рвётся, переносится адрес сервера. */
+#routeList li > span { flex: 1 0 auto; max-width: 60%; }
+#routeList li > small { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.muted + form, .note + form { margin-top: 12px; }

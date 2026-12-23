@@ -73,7 +73,7 @@ const RU = {
   "Show the folder": "Показать папку",
   "Override location in these browsers": "Подменять место в этих браузерах",
   "Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.": "После переключения перезапустите браузер. Место одно на все сайты, меняются только координаты: пояс и язык остаются настоящими.",
-  "These programs see the real place. For a separate place, create a capsule with the web or Android version of the app.": "Эти программы видят настоящее место. Чтобы задать отдельное, создайте капсулу с веб- или Android-версией приложения.",
+  "Without virtual GPS, these programs see the real place. For a separate place, create a capsule with the web or Android version of the app.": "Без виртуального GPS эти программы видят настоящее место. Чтобы задать отдельное, создайте капсулу с веб- или Android-версией приложения.",
   "A separate place for each app": "Своё место каждому приложению",
   "A capsule runs one app in isolation: its own window, sign-in, place, time zone and, if you like, proxy. All capsules can run at once.": "Капсула запускает одно приложение отдельно от остальных: своё окно, вход в аккаунт, место, пояс и при желании прокси. Все капсулы могут работать одновременно.",
   "App name": "Название",

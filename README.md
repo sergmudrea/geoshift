@@ -4,6 +4,10 @@
 
 A location simulator for testing on Windows, Linux, FreeBSD, macOS, Android and iOS. The desktop program is written in Rust. Set a place by country, city, street and street section, or click the map. Time zone and language follow the place.
 
+**[Full guide: what every control does and why](docs/GUIDE.md)**, with pictures.
+
+<img src="docs/img/place-en.png" width="360" alt="The Geoshift panel">
+
 ## Systems
 
 | System | What you get | File |
@@ -127,6 +131,10 @@ Address search uses the public Nominatim server, at most one request per second;
 # По-русски
 
 Симулятор местоположения для тестирования в Windows, Linux, FreeBSD, macOS, Android и iOS. Настольная программа написана на Rust. Место задаётся страной, городом, улицей и участком улицы или щелчком по карте. Под него подстраиваются часовой пояс и язык.
+
+**[Полное руководство: что делает каждый элемент и зачем](docs/GUIDE.ru.md)**, со снимками.
+
+<img src="docs/img/place-ru.png" width="360" alt="Панель Geoshift">
 
 ### Системы
 

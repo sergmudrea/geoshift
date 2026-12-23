@@ -6,7 +6,7 @@ on:
 permissions:
   contents: write
 env:
-  VERSION: 0.6.0
+  VERSION: 0.6.1
   # Files go to a draft release: only the owner sees it until it is published.
   # Файлы попадают в черновик релиза: до публикации его видит только владелец.
   UPLOAD: ${{ startsWith(github.ref, 'refs/heads/release/') }}
@@ -67,7 +67,7 @@ jobs:
           $d = 'dist\geoshift'
           New-Item -ItemType Directory "$d\driver" | Out-Null
           Copy-Item target\release\geoshift.exe, README.md, scenarios.toml $d
-          Copy-Item extension $d -Recurse
+          Copy-Item extension, docs $d -Recurse
           Copy-Item driver\geoshift-gps.ps1, driver\LICENSE, driver\gps "$d\driver" -Recurse
           Compress-Archive $d "dist\geoshift-$env:VERSION-windows.zip"
       - name: Panel gives the place to Windows through the driver
