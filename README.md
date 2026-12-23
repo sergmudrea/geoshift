@@ -6,7 +6,7 @@ A location simulator for testing on Windows, Linux, FreeBSD, macOS, Android and 
 
 **[Full guide: what every control does and why](docs/GUIDE.md)**, with pictures.
 
-<img src="docs/img/place-en.png" width="360" alt="The Geoshift panel">
+<img src="docs/img/overview-en.png" width="360" alt="The Geoshift panel">
 
 ## Systems
 
@@ -35,7 +35,10 @@ A location simulator for testing on Windows, Linux, FreeBSD, macOS, Android and 
 
 1. Install or unpack Geoshift and start it. The panel opens at `http://127.0.0.1:47800/`. Keep the program window open. The interface is in English; **EN / RU** at the top switches the language.
 2. Connect the extension once. Open your browser's extensions page (`chrome://extensions`, `edge://extensions` and so on), turn on developer mode, press **Load unpacked** and choose the **`extension`** folder: next to `geoshift.exe` on Windows, `geoshift-extension` in your home folder elsewhere. The panel shows the exact path.
-3. Set a place, press **Apply place**, then open a site to test.
+3. On the **Place** tab find a city or click the map. On the card at the top press **In every tab**, then reload the page you are testing.
+4. Check: **Sites** > **Check what sites see**.
+
+Step-by-step instructions are in the [full guide](docs/GUIDE.md#quick-start).
 
 ## Browsers
 
@@ -137,7 +140,7 @@ Address search uses the public Nominatim server, at most one request per second;
 
 **[Полное руководство: что делает каждый элемент и зачем](docs/GUIDE.ru.md)**, со снимками.
 
-<img src="docs/img/place-ru.png" width="360" alt="Панель Geoshift">
+<img src="docs/img/overview-ru.png" width="360" alt="Панель Geoshift">
 
 ### Системы
 
@@ -166,7 +169,10 @@ Address search uses the public Nominatim server, at most one request per second;
 
 1. Установите или распакуйте Geoshift и запустите. В браузере откроется панель `http://127.0.0.1:47800/`. Окно программы не закрывайте. Программа начинает на английском, русский включается ссылкой **EN / RU** вверху.
 2. Один раз подключите расширение. Откройте страницу расширений браузера (`chrome://extensions`, `edge://extensions` и так далее), включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите папку **`extension`** — в Windows рядом с `geoshift.exe`, в остальных системах `geoshift-extension` в домашней папке. Точный путь показывает панель.
-3. Задайте место, нажмите «Применить место», затем откройте сайт для теста.
+3. На вкладке «Место» найдите город или щёлкните по карте. На карточке вверху нажмите «Во всех вкладках» и обновите проверяемую страницу.
+4. Проверьте: «Сайты» → «Проверить, что видят сайты».
+
+Пошаговая инструкция — в [полном руководстве](docs/GUIDE.ru.md#быстрый-старт).
 
 ### Браузеры
 

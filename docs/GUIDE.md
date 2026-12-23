@@ -4,7 +4,51 @@
 
 What the program does, what every control is for, and where it stops working. The screenshots use sample data.
 
-**Contents:** [What it is for](#what-it-is-for) · [How it works](#how-it-works) · [Which tool to choose](#which-tool-to-choose) · [Top bar](#top-bar) · [Extension notice](#extension-notice) · [Place form](#place-form) · [Map](#map) · [Now](#now) · [Where to use it](#where-to-use-it) · [Saved places](#saved-places) · [Capsules](#a-separate-place-for-each-app-capsules) · [Separate IP](#a-separate-ip-for-each-program) · [Who sees my location](#who-sees-my-location) · [Extension button](#extension-button) · [Phones](#phones) · [Command line](#command-line) · [Files and privacy](#files-and-privacy) · [What can still give you away](#what-can-still-give-you-away) · [If something is wrong](#if-something-is-wrong)
+**Contents:** [Quick start](#quick-start) · [The panel at a glance](#the-panel-at-a-glance) · [What it is for](#what-it-is-for) · [How it works](#how-it-works) · [Which tool to choose](#which-tool-to-choose) · [Place](#place) · [Sites](#sites) · [Programs](#programs) · [IP address](#ip-address) · [Extension button](#extension-button) · [Phones](#phones) · [Command line](#command-line) · [Files and privacy](#files-and-privacy) · [What can still give you away](#what-can-still-give-you-away) · [If something is wrong](#if-something-is-wrong)
+
+## Quick start
+
+**1. Start it.** Unpack the archive, run `geoshift.exe` (on other systems, Geoshift from the menu). The panel opens in your default browser. Keep the program window open. The language is switched with **EN / RU** at the top.
+
+**2. Choose a place.** On the **Place** tab type a city, street or coordinates and press **Find**, then pick a result. Or click the map and press **Be here**. The green card at the top now shows your place.
+
+**3. Connect the extension, once.** The card says "Sites: the extension is not connected"; press **Connect** and follow the three steps:
+   - open the extensions page (`chrome://extensions`, `edge://extensions`);
+   - turn on **Developer mode**;
+   - press **Load unpacked** and choose the `extension` folder that lies next to `geoshift.exe`.
+
+**4. Turn the place on for sites.** Press **In every tab** on the card and reload the pages that are already open. Or open just one site from the **Sites** tab. Tabs in use have an orange **GEO** label on the extension's button.
+
+**5. Check.** On the **Sites** tab press **Check what sites see**, or open any location test site. The coordinates must match your place to within the accuracy, 15 m by default.
+
+**6. If needed:** programs outside the browser are set up on the **Programs** tab, and your country on the internet on the **IP address** tab.
+
+To return to your real place, press **Turn off** on the card.
+
+## The panel at a glance
+
+<img src="img/overview-en.png" width="420" alt="Geoshift">
+
+The card at the top is always visible and answers one question: who sees what right now.
+
+| On the card | What it means |
+|---|---|
+| place, time zone, language | what is given out now |
+| **Turn off / Turn on** | the override everywhere at once. Sites with an assigned place are blocked while it is off, so they do not get your real location. IP addresses have their own switch |
+| ✓ | works |
+| **!** and an orange button | not set up yet; the button does it or opens the right tab |
+| **i** | for your information: the IP address is real |
+
+Below are four tabs. Each has its own colour, and the same colour marks its line on the card.
+
+| Tab | What it is for |
+|---|---|
+| **Place** (green) | where you are |
+| **Sites** (blue) | which tabs and sites see it |
+| **Programs** (purple) | programs outside the browser |
+| **IP address** (orange) | your country on the internet |
+
+At the very top: **EN / RU** switches the language of the panel, extension and messages, and the choice is remembered. **Quit** closes the program: capsules close, separate IPs stop, tabs return to real data. The driver and the Firefox setting stay; turn them off first if you no longer need them.
 
 ## What it is for
 
@@ -42,37 +86,37 @@ The parts are:
 
 | You need | Use |
 |---|---|
-| To test a site in your normal browser | the extension and **Where to use it** |
-| Different places for different sites | saved places and **Sites in this browser** |
-| Two accounts of one service in two countries at once | two capsules |
-| An installed Windows program with a false location | **Virtual GPS** |
-| A different place for each installed Windows program | **The place follows the active window** |
+| To test a site in your normal browser | the **Sites** tab |
+| Different places for different sites | **Sites** > **Different places for different sites** |
+| Two accounts of one service in two countries at once | **Programs** > **Several places at the same time**, two capsules |
+| An installed Windows program with a false location | **Programs** > **Use this place in Windows programs** |
+| A different place for each installed Windows program | **Programs** > **Own place for a program** |
 | A different place for each Linux program, all at once | a **Linux program** capsule |
 | A different place for each app on an Android phone | **The place follows the open app** in the Android app |
 | An Android app with its own place | an Android emulator capsule |
 | A whole Android phone in another place | the Geoshift app for Android |
-| Software that reads a GPS receiver | **Programs with GPS support** |
-| A program that must have a different IP | **A separate IP for each program** |
+| Software that reads a GPS receiver | **Programs** > **Programs that read a GPS receiver** |
+| A program that must have a different IP | the **IP address** tab |
 | Place and IP to agree | the tool for the place, plus a server in the same country |
 | Automatic checks in CI | the `check` and `batch` commands |
 
-## Top bar
+## Place
 
-<img src="img/place-en.png" width="400" alt="Top bar, place form and current state">
+<img src="img/place-en.png" width="420" alt="Place">
 
 | Control | What it does | Why |
 |---|---|---|
-| **Quit** | closes the program. Capsules close, separate IPs stop, tabs return to real data | on macOS there is no window to close. The driver and the Firefox setting stay installed; turn them off first if you no longer need them |
-| **EN / RU** | switches the language of the panel, extension and messages. English is the default, the choice is remembered | the same switch is in the extension's button and options, and in the phone apps |
-| **On / Off** | turns the place override on or off everywhere at once | a quick comparison of "with" and "without". Sites with an assigned place are blocked while it is off, so they do not get your real location. Separate IPs have their own switch |
+| **Where do you want to be?** and **Find** | looks up a city, street, address or a well-known place. Press the right result, and it applies at once | the fastest way. Coordinates such as `44.4361, 26.1027` work too |
+| click on the map, **Be here** | puts you at that point | when there is no address |
+| **Save the current place as** | keeps the place in use, with speed, accuracy and seed. Leave the name empty to use the suggested one | saved places can be given to separate sites, programs, capsules and ports, all at the same time |
+| a saved place | one click moves you there; **×** deletes it | whatever used a deleted place gets no place, and program rules for it are deleted |
+| **Recent** | the last six places in this browser | |
 
-## Extension notice
+On the map the highlighted line is the street found, the orange dot is the point right now, and the circle is the accuracy. **Current place** in any list means "whatever is on the card now"; choose a saved place when it must not change.
 
-Shown until the browser extension is connected, and again when it must be updated. It gives the address of the extensions page and the path of the `extension` folder; **Copy**, **Copy path** and **Show the folder** save typing. The browser names below it open the panel in another Chromium browser you have installed.
+### Exact address, movement, time zone
 
-Without the extension, capsules, GPS feeds, virtual GPS and separate IPs still work. Only your normal Chromium browser is not affected.
-
-## Place form
+Opens at the bottom of the tab, for precise tests. Fill in the fields and press **Apply place**.
 
 | Control | What it does | Why |
 |---|---|---|
@@ -88,46 +132,71 @@ Without the extension, capsules, GPS feeds, virtual GPS and separate IPs still w
 | **Languages** | overrides the languages of the country, for example `en-US,de` | an English-speaking user in Germany |
 | **Apply place** | finds the address and makes it the current place | nothing changes until you press it |
 
-## Map
+**What is given out now**, below the form, shows the address, coordinates, time zone, languages and seed. The coordinates change every second because of drift and movement. Note the seed if you find a bug.
 
-Click anywhere to choose a point instead of an address; **Back to the address** cancels that. The highlighted line is the street found, the orange dot is the point right now, and the circle around it is the accuracy. After applying, check the map: if the wrong street of the same name was found, fill in **District**.
+## Sites
 
-## Now
+### Connecting the extension
 
-Shows what is being given out this second: address, coordinates with accuracy, time zone, languages and seed. The coordinates change every second because of drift and movement. Note the seed if you find a bug.
+Shown until the browser extension is connected, and again when it must be updated. It gives the address of the extensions page and the path of the `extension` folder; **Copy**, **Copy path** and **Show the folder** save typing. The browser names below it open the panel in another Chromium browser you have installed.
 
-## Where to use it
+Without the extension, capsules, GPS feeds, virtual GPS and separate IPs still work. Only your normal Chromium browser is not affected.
 
-<img src="img/sites-en.png" width="400" alt="Section for opening a test site">
+### Turning the place on
 
-Appears when the extension is connected and a place is applied.
-
-| Control | What it does | Why |
-|---|---|---|
-| **Site to test** and **Open** | opens the site in a new tab with the override already on | the most reliable way: even the first request has the right language |
-| **In every browser tab** | applies the current place to all tabs | when the test jumps between many sites. Off by default so your bank and mail see you as usual |
-| **Override on, tabs** | how many tabs are affected now | |
-| **Check the override** | opens a test page that shows what a site sees: coordinates, time zone and language | look here first if something seems wrong |
-
-Tabs opened from a test tab become test tabs too.
-
-## Saved places
-
-<img src="img/saved-en.png" width="400" alt="Saved places">
+<img src="img/sites-en.png" width="420" alt="Sites">
 
 | Control | What it does | Why |
 |---|---|---|
-| **Name** and **Save the address from the form** | stores the whole form, including speed, accuracy and seed | saved places can be given to separate sites, capsules, GPS feeds and Firefox, all at the same time |
-| **Use** | makes it the current place | |
-| **Delete** | removes it. Whatever used it is shown as "Deleted place" and gets no place | |
+| **Use this place in every tab** | turns the place on for all tabs; reload pages that are already open | the simplest mode. While it is on, your bank and mail see the other place too |
+| **Or open just one site** and **Open** | opens a site in a new tab with the place already on | the most exact test: even the first request has the right language. Other tabs see you as usual |
+| **Check what sites see** | opens a page with the coordinates, time zone and language that a site gets | look here first if something seems wrong |
 
-**Current place** in any list means "whatever is applied in the form now". Choose a saved place when it must not change with the form.
+Tabs opened from such a tab see the place too.
 
-**Recent**, at the bottom of the panel, keeps the last six addresses in this browser. A click fills in and applies one.
+### Different places for different sites
 
-## A separate place for each app: capsules
+| Control | What it does | Why |
+|---|---|---|
+| **Site**, list, **Add** | a permanent rule: current place, a saved place or **Block** | the rule also covers subdomains; a more exact one wins. Different sites can have different places at once |
+| **Other sites** | leaves your browser's settings, or blocks location for all sites without a rule | |
+| **Remove** | deletes the rule | |
 
-<img src="img/capsules-en.png" width="400" alt="Capsule section with two capsules">
+### Firefox, LibreWolf, Waterfox, Floorp, Zen
+
+| Control | What it does | Why |
+|---|---|---|
+| **Override location in these browsers** | writes two settings to the browser profile so that it asks Geoshift for the location | restart the browser after switching |
+| **Place** | one place for all sites | |
+
+Only coordinates change here. Time zone and language stay real.
+
+## Programs
+
+<img src="img/programs-en.png" width="420" alt="Programs">
+
+### Use this place in Windows programs
+
+| Control | What it does | Why |
+|---|---|---|
+| **Use this place in Windows programs** | installs a small driver that acts as a GPS receiver | the only way here to reach ordinary installed programs. Turning it off removes the driver and its certificate |
+
+Needs 64-bit Windows 11. By default the place is the same for all programs; the next section changes that. While the override is off, Windows may give out the real location. Details of the signature are in the [README](../README.md#virtual-gps-for-all-of-windows).
+
+### Own place for a program
+
+Each installed program gets its own place, and Windows switches to it when you switch windows. Needs virtual GPS turned on.
+
+| Control | What it does | Why |
+|---|---|---|
+| **Program**, place list, **Add** | a rule: a file name (`maps.exe`) or a full path, and a place. Open programs are suggested | a full path wins over a name |
+| list in the rule | changes the place at any time | |
+| **active** | marks the rule in force now | shows that the program was recognised |
+| **Remove** | deletes the rule. Deleting a saved place deletes its rules too | |
+
+When a program that is not listed is in front, Windows gets the current place. Two limits follow from the way Windows works: it does not tell the driver which program asks. So **a program in the background sees the place of the active window**, and right after switching a program may briefly show the previous place. If the places must differ at the same moment, use capsules.
+
+### Several places at the same time: capsules
 
 A capsule is an app running apart from everything else, with its own storage. Its place can differ from all the others, and any number can run at once.
 
@@ -150,7 +219,6 @@ What each type changes:
 | Android emulator | yes, for the whole emulator | set in the emulator | Android Studio (`adb`) |
 | iOS Simulator | yes, for the whole simulator | set in the simulator | a Mac with Xcode |
 | Connected iPhone | yes, for the whole phone | set on the phone | `pymobiledevice3`, Developer Mode, iOS 17 or later |
-
 | Linux program | yes, if the program asks GeoClue | time zone only | the package `dbus-daemon` (`dbus` on Arch) |
 
 **How a Linux program gets its own place.** Geoshift starts it with a private location service that answers in the same way as the system one. Several programs can be in several places at the same moment, and the place can change while they run. The status shows whether the program has asked for the location. Keep in mind:
@@ -159,9 +227,34 @@ What each type changes:
 - other system services, such as the network manager, are not visible to it, and some programs then show themselves as offline;
 - Flatpak and Snap programs ask for the location in another way and are not covered. Neither are programs that find you by IP or Wi-Fi themselves.
 
-## A separate IP for each program
+### Programs that read a GPS receiver
 
-<img src="img/routing-en.png" width="400" alt="Separate IP section with two programs">
+For software that asks which port the GPS receiver is on.
+
+| Control | What it does | Why |
+|---|---|---|
+| **COM or TCP port** | where to send receiver messages. A number such as `10110` opens a port on your own computer; `COM5` writes to a serial port | for a COM port you need a pair of virtual ports: Geoshift writes to one, the program reads the other |
+| **Place** | current or saved, separate for each port | several programs can have several places |
+| status text | "waiting for a program" or "sending" | shows whether the program has found the port |
+
+### Who may see the location in Windows
+
+The same switches as in Windows Settings, gathered in one place. They allow or forbid; they do not set a place.
+
+| Control | What it does | Why |
+|---|---|---|
+| **Location on this computer** | turns location off for the whole computer. Needs administrator rights | virtual GPS and the switches below need it on |
+| **Apps may access location** | the general permission for your account | |
+| **Classic programs too** | ordinary programs, all together. Windows does not separate them | |
+| **Individual apps** | Microsoft Store apps one by one, with the time of last use | |
+| **Classic programs that asked for it** | a list of who asked and when | find out who has been interested in your location |
+| **Open Windows settings** | opens the system page | |
+
+If an administrator manages these settings, the switches are locked and Geoshift does not bypass that.
+
+## IP address
+
+<img src="img/ip-en.png" width="420" alt="IP address">
 
 Works like split tunnelling in a VPN. sing-box adds a virtual network card, sees which program opened a connection and sends it where the rule says. The programs themselves are not modified. Geoshift does not supply servers: you need your own proxy, a WireGuard server or a VPN subscription that gives you one of these.
 
@@ -184,73 +277,6 @@ Which kind of server to choose:
 If a server stops answering, its program loses the connection and does not fall back to your real address. When you stop routing or Geoshift closes, programs return to the real address within about half a minute.
 
 This is checked automatically with real traffic on Windows and Linux: [routing test](../.github/workflows/routing.yml).
-
-## Who sees my location
-
-<img src="img/access-en.png" width="400" alt="Rules for sites, GPS programs, Firefox and Windows">
-
-### Sites in this browser
-
-| Control | What it does | Why |
-|---|---|---|
-| **Site**, list, **Add** | a permanent rule: current place, a saved place or **Block** | the rule also covers subdomains; a more exact one wins. Different sites can have different places at once |
-| **Other sites** | leaves your browser's settings, or blocks location for all sites without a rule | |
-| **Remove** | deletes the rule | |
-
-### Programs with GPS support
-
-For software that asks which port the GPS receiver is on.
-
-| Control | What it does | Why |
-|---|---|---|
-| **COM or TCP port** | where to send receiver messages. A number such as `10110` opens a port on your own computer; `COM5` writes to a serial port | for a COM port you need a pair of virtual ports: Geoshift writes to one, the program reads the other |
-| **Place** | current or saved, separate for each port | several programs can have several places |
-| status text | "waiting for a program" or "sending" | shows whether the program has found the port |
-
-### Firefox, LibreWolf, Waterfox, Floorp, Zen
-
-| Control | What it does | Why |
-|---|---|---|
-| **Override location in these browsers** | writes two settings to the browser profile so that it asks Geoshift for the location | restart the browser after switching |
-| **Place** | one place for all sites | |
-
-Only coordinates change here. Time zone and language stay real.
-
-### Virtual GPS for all of Windows
-
-| Control | What it does | Why |
-|---|---|---|
-| **Give the current place to every program that asks Windows** | installs a small driver that acts as a GPS receiver | the only way here to reach ordinary installed programs. Turning it off removes the driver and its certificate |
-
-Needs 64-bit Windows 11. By default the place is the same for all programs; the next section changes that. While the override is off, Windows may give out the real location. Details of the signature are in the [README](../README.md#virtual-gps-for-all-of-windows).
-
-### The place follows the active window
-
-Each installed program gets its own place, and Windows switches to it when you switch windows. Needs virtual GPS turned on.
-
-| Control | What it does | Why |
-|---|---|---|
-| **Program**, place list, **Add** | a rule: a file name (`maps.exe`) or a full path, and a place. Open programs are suggested | a full path wins over a name |
-| list in the rule | changes the place at any time | |
-| **active** | marks the rule in force now | shows that the program was recognised |
-| **Remove** | deletes the rule. Deleting a saved place deletes its rules too | |
-
-When a program that is not listed is in front, Windows gets the current place. Two limits follow from the way Windows works: it does not tell the driver which program asks. So **a program in the background sees the place of the active window**, and right after switching a program may briefly show the previous place. If the places must differ at the same moment, use capsules.
-
-### Windows programs
-
-The same switches as in Windows Settings, gathered in one place. They allow or forbid; they do not set a place.
-
-| Control | What it does | Why |
-|---|---|---|
-| **Location on this computer** | turns location off for the whole computer. Needs administrator rights | virtual GPS and the switches below need it on |
-| **Apps may access location** | the general permission for your account | |
-| **Classic programs too** | ordinary programs, all together. Windows does not separate them | |
-| **Individual apps** | Microsoft Store apps one by one, with the time of last use | |
-| **Classic programs that asked for it** | a list of who asked and when | find out who has been interested in your location |
-| **Open Windows settings** | opens the system page | |
-
-If an administrator manages these settings, the switches are locked and Geoshift does not bypass that.
 
 ## Extension button
 
@@ -301,7 +327,7 @@ Geoshift is a testing tool and does not promise invisibility.
 
 | What you see | What to do |
 |---|---|
-| A site still shows your real coordinates | the override is not on in this tab. Open the site with **Open** or turn on **In every browser tab**, then reload it. The extension icon must show **GEO** |
+| A site still shows your real coordinates | the override is not on in this tab. Press **In every tab** on the card and reload the page. The extension icon must show **GEO** |
 | A site still shows your country | it probably goes by IP. Set a proxy or WireGuard server in that country |
 | The language is wrong on the first visit | reload the page, or open sites with **Open** |
 | "Manifest file is missing" | choose the `extension` folder itself, not the archive or the folder above it |
@@ -310,5 +336,5 @@ Geoshift is a testing tool and does not promise invisibility.
 | "sing-box 1.14 or later is needed" | download the current version |
 | A program has no connection while routing is on | its proxy is down or the password is wrong. This is deliberate: the real address is not used |
 | A program still has the real IP | look at its exact file name in Task Manager; restart routing after changing the list |
-| Windows still gives the real location | check that the override is **On** and that location is allowed in **Windows programs** |
+| Windows still gives the real location | check that the place is on (the card is green), **Use this place in Windows programs** is turned on, and location is allowed in **Who may see the location in Windows** |
 | No Android emulator in the list | start it in Android Studio first |
