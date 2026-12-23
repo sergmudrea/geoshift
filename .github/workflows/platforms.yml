@@ -1,8 +1,7 @@
 name: platforms
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [main, "release/**"]
   pull_request:
 permissions:
   contents: write
@@ -10,15 +9,15 @@ env:
   VERSION: 0.5.0
   # Files go to a draft release: only the owner sees it until it is published.
   # Файлы попадают в черновик релиза: до публикации его видит только владелец.
-  UPLOAD: ${{ startsWith(github.ref, 'refs/tags/v') }}
+  UPLOAD: ${{ startsWith(github.ref, 'refs/heads/release/') }}
   GH_TOKEN: ${{ github.token }}
   GH_REPO: ${{ github.repository }}
 jobs:
   draft:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/heads/release/')
     runs-on: ubuntu-latest
     steps:
-      - run: gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --title "Geoshift $VERSION" --notes "See README.md / См. README.md"
+      - run: gh release view "v$VERSION" || gh release create "v$VERSION" --draft --target main --title "Geoshift $VERSION" --notes "See README.md / См. README.md"
 
   linux:
     needs: draft
@@ -51,7 +50,7 @@ jobs:
           try fedora:latest 'dnf install -y curl /w/dist/*.rpm'
           if [ $ARCH = amd64 ]; then try archlinux:latest 'pacman -Syu --noconfirm curl && pacman -U --noconfirm /w/dist/*.pkg.tar.zst'; fi
       - if: env.UPLOAD == 'true'
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        run: gh release upload "v$VERSION" dist/* --clobber
 
   linux-system:
     runs-on: ubuntu-24.04
@@ -96,7 +95,7 @@ jobs:
             geoshift --version
             mv dist/geoshift-$VERSION.pkg dist/geoshift-$VERSION-freebsd-amd64.pkg
       - if: env.UPLOAD == 'true'
-        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+        run: gh release upload "v$VERSION" dist/* --clobber
 
   macos:
     needs: draft
@@ -125,7 +124,7 @@ jobs:
           jq -e '.[0] | (.running and .status == "running")' /tmp/capsules
           GEOSHIFT_LANG=en post /api/quit '{}'
       - if: env.UPLOAD == 'true'
-        run: gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+        run: gh release upload "v$VERSION" dist/*.zip --clobber
 
   ios:
     needs: draft
@@ -146,7 +145,7 @@ jobs:
           mkdir Payload && cp -r build/Build/Products/Release-iphoneos/Geoshift.app Payload/
           zip -qry "Geoshift-$VERSION-ios-unsigned.ipa" Payload && ls -la *.ipa
       - if: env.UPLOAD == 'true'
-        run: gh release upload "$GITHUB_REF_NAME" mobile/ios/*.ipa --clobber
+        run: gh release upload "v$VERSION" mobile/ios/*.ipa --clobber
 
   android:
     needs: draft
@@ -170,4 +169,4 @@ jobs:
           script: gradle -p mobile/android connectedDebugAndroidTest
       - run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "Geoshift-$VERSION-android.apk" && ls -la *.apk
       - if: env.UPLOAD == 'true'
-        run: gh release upload "$GITHUB_REF_NAME" *.apk --clobber
+        run: gh release upload "v$VERSION" *.apk --clobber
