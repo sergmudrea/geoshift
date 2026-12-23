@@ -21,6 +21,8 @@ A location simulator for testing on Windows, Linux, FreeBSD, macOS, Android and 
 | Android 8+ | an app that sets the location of the whole phone | `.apk` |
 | iOS 16+ | an app with a built-in browser that has its own place | unsigned `.ipa` |
 
+**Checked by hand** on a Windows 10 PC: a chosen place, a separate IP and capsules. Other systems are covered by automated tests; the virtual GPS driver has not been confirmed on an ordinary Windows 11 PC yet.
+
 **Linux.** `sudo geoshift system --panel` gives the panel's current place to every program that asks GeoClue (2.7 or later); Ctrl+C restores the previous state. The extension is in `~/geoshift-extension`. For virtual GPS over a serial port, make a pair with `socat -d -d pty,raw,echo=0 pty,raw,echo=0` and enter one of the `/dev/pts/…` names. gpsd can read the TCP feed: `gpsd -N tcp://127.0.0.1:10110`.
 
 **macOS.** The app is not notarized: the first time, open it from System Settings > Privacy & Security > Open Anyway. It runs without a window; use **Quit** in the panel to close it. macOS has no way to set the location of the whole Mac.
@@ -158,6 +160,8 @@ Address search uses the public Nominatim server, at most one request per second;
 | macOS 11+ | панель, браузеры, капсулы, iOS Simulator, подключённый iPhone | `Geoshift-…-macos.zip` |
 | Android 8+ | приложение, которое задаёт место всему телефону | `.apk` |
 | iOS 16+ | приложение со своим браузером и своим местом в нём | неподписанный `.ipa` |
+
+**Проверено вживую** на компьютере с Windows 10: своё место, свой IP и капсулы. Остальные системы проверяют автоматические тесты, драйвер виртуального GPS на обычном компьютере с Windows 11 ещё не проверен.
 
 **Linux.** `sudo geoshift system --panel` передаёт текущее место из панели всем программам, которые спрашивают GeoClue (версия 2.7 и новее). Ctrl+C возвращает прежнее состояние. Расширение лежит в `~/geoshift-extension`. Для виртуального GPS через порт создайте пару `socat -d -d pty,raw,echo=0 pty,raw,echo=0` и укажите одно из имён `/dev/pts/…`. gpsd читает TCP-поток: `gpsd -N tcp://127.0.0.1:10110`.
 
