@@ -132,6 +132,10 @@ Android: `gradle -p mobile/android assembleDebug`. iOS: `cd mobile/ios && xcodeg
 
 Address search uses the public Nominatim server, at most one request per second; set your own with `geoshift ui --geocoder https://...`. Address and map data © OpenStreetMap contributors, ODbL. The map uses Leaflet (`ui/leaflet/leaflet-LICENSE`).
 
+## License
+
+[MIT](LICENSE). The virtual GPS driver in `driver/` is based on Microsoft's sample and stays under [MS-PL](driver/LICENSE).
+
 ---
 
 # По-русски
@@ -271,3 +275,7 @@ cargo test -- --ignored   # нужен Chrome; на миг меняет и во�
 Нужен Rust 1.85 или новее.
 
 Адресные данные и карта © участники OpenStreetMap, лицензия ODbL.
+
+### Лицензия
+
+[MIT](LICENSE). Драйвер виртуального GPS в `driver/` основан на образце Microsoft и остаётся под [MS-PL](driver/LICENSE).

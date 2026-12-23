@@ -3,6 +3,8 @@ name = "geoshift"
 version = "0.7.1"
 edition = "2021"
 rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/sergmudrea/geoshift"
 description = "Location simulator for testing: browsers, NMEA/GPX feeds, Windows location settings"
 
 [dependencies]
