@@ -33,7 +33,6 @@ jobs:
     env: { ARCH: "${{ matrix.arch }}" }
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
       - run: cargo test --locked
       - run: cargo build --release --locked
       - run: sh .github/smoke.sh target/release/geoshift
@@ -58,14 +57,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config geoclue-2.0 geoclue-2-demo
+      - run: sudo apt-get update && sudo apt-get install -y geoclue-2.0 geoclue-2-demo
       - run: cargo build --locked
       - name: GeoClue reports the place
         run: |
-          printf '[geoclue-where-am-i]\nallowed=true\nsystem=true\nusers=\n' | sudo tee /etc/geoclue/conf.d/90-test.conf
+          sudo sed -i '/^\[geoclue-where-am-i\]/,/^$/s/^system=.*/system=true/' /etc/geoclue/geoclue.conf
+          grep -A4 'where-am-i\]\|static-source\]' /etc/geoclue/geoclue.conf
           sudo target/debug/geoshift system --lat 52.5 --lon 13.4 --lang de --accuracy 5 &
           sleep 3; cat /etc/geolocation
-          sudo systemctl restart geoclue
+          sudo systemctl restart geoclue || { sudo journalctl -u geoclue --no-pager | tail; exit 1; }
           timeout 25 /usr/libexec/geoclue-2.0/demos/where-am-i -t 15 -a 8 | tee /tmp/where || true
           sudo pkill -INT -x geoshift; sleep 2
           grep -q '52[.,][45]' /tmp/where

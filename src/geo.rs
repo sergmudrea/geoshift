@@ -222,8 +222,12 @@ impl Geocoder {
         }
         // Public server policy: at most one request per second. / Правила публичного сервера: не больше одного запроса в секунду.
         thread::sleep(Duration::from_millis(1100));
+        #[cfg(any(windows, target_os = "macos"))]
+        let provider = ureq::tls::TlsProvider::NativeTls;
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let provider = ureq::tls::TlsProvider::Rustls;
         let tls = ureq::tls::TlsConfig::builder()
-            .provider(ureq::tls::TlsProvider::NativeTls)
+            .provider(provider)
             .root_certs(ureq::tls::RootCerts::PlatformVerifier)
             .build();
         let agent: ureq::Agent = ureq::Agent::config_builder()

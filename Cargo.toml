@@ -15,9 +15,17 @@ toml = "0.9"
 tiny_http = "0.12"
 tungstenite = "0.30"
 tzf-rs = "2"
-ureq = { version = "3", default-features = false, features = ["native-tls", "json"] }
+ureq = { version = "3", default-features = false, features = ["json"] }
 serialport = { version = "4", default-features = false }
 time = { version = "0.3", features = ["formatting", "macros"] }
+
+# System TLS on Windows and macOS; elsewhere built in, so packages do not depend on an OpenSSL version.
+# Системный TLS в Windows и macOS; в остальных системах встроенный, чтобы пакеты не зависели от версии OpenSSL.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["native-tls"] }
+
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
