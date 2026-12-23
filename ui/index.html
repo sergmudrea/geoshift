@@ -97,6 +97,25 @@
     <p class="muted">A saved place can be assigned to a site or program below.</p>
   </section>
 
+  <section id="capsules">
+    <h2>A separate place for each app</h2>
+    <p class="muted">A capsule runs one app in isolation: its own window, sign-in, place, time zone and, if you like, proxy. All capsules can run at once.</p>
+    <form id="addCapsule">
+      <div class="row">
+        <label>App name <input name="name" placeholder="Telegram, Berlin" autocomplete="off" required></label>
+        <label>Type <select name="kind"><option value="web">Web app</option><option value="android">Android emulator</option></select></label>
+      </div>
+      <label><span id="targetText">App address</span> <input name="target" list="apps-list" placeholder="web.telegram.org" autocomplete="off" required></label>
+      <datalist id="apps-list"></datalist>
+      <div class="row">
+        <label>Place <select name="place"></select></label>
+        <label id="proxyBox">Proxy <input name="proxy" placeholder="socks5://host:port" autocomplete="off"></label>
+      </div>
+      <button>Create capsule</button>
+    </form>
+    <ul class="rules capsules" id="capsuleList"></ul>
+  </section>
+
   <section id="sites" hidden>
     <h2>Where to use it</h2>
     <form id="open">
@@ -150,7 +169,7 @@
       <details id="appsBox"><summary></summary><div id="apps"></div></details>
       <details id="recentBox"><summary>Classic programs that asked for it</summary><ul class="rules" id="asked"></ul></details>
       <button type="button" class="link" id="settings">Open Windows settings</button>
-      <p class="muted">These programs see the real place. Windows cannot give each its own, so access is only allowed or blocked here.</p>
+      <p class="muted">These programs see the real place. For a separate place, create a capsule with the web or Android version of the app.</p>
     </div>
   </section>
 

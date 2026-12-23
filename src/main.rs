@@ -3,6 +3,7 @@ mod lang;
 #[cfg(windows)]
 mod access;
 mod browser;
+mod capsule;
 mod check;
 mod geo;
 mod mozilla;
@@ -197,7 +198,7 @@ fn describe(p: &Profile) {
 }
 
 fn options(web: &Web, dir: PathBuf, headless: bool, prompt: bool) -> browser::Options {
-    browser::Options { exe: web.browser.clone(), data_dir: dir, proxy: web.proxy.clone(), headless, prompt }
+    browser::Options { exe: web.browser.clone(), data_dir: dir, proxy: web.proxy.clone(), headless, prompt, app: None }
 }
 
 /// A separate temporary profile per check, removed afterwards. / Отдельный временный профиль на каждую проверку; удаляется после неё.

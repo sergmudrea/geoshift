@@ -101,3 +101,11 @@ select { font: inherit; padding: 8px; color: var(--ink); background: var(--field
   body { height: auto; grid-template-columns: 1fr; }
   #map { height: 60vh; order: -1; }
 }
+
+label select { display: block; width: 100%; margin-top: 4px; font-size: 15px; }
+.pair select { width: auto; }
+.capsules { margin-top: 14px; }
+.capsules li { flex-wrap: wrap; padding: 10px 0; }
+.capsules li > span:first-child { flex: 1 0 100%; font-weight: 600; }
+.capsules small { flex: 1 0 100%; overflow-wrap: anywhere; }
+.capsules select { flex: 1; min-width: 0; }

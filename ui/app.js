@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 const form = $("form");
-let state = { on: false, main: null, places: {}, feeds: [] };
+let state = { on: false, main: null, places: {}, feeds: [], capsules: [] };
 let ext = null;        // the extension's answer or null / ответ расширения или null
 let picked = null;     // a point picked on the map / точка, выбранная на карте
 let rev = null;
@@ -191,6 +191,55 @@ $("addFeed").onsubmit = async e => {
   if (await act("/api/feeds", { target: f.target.value, place: f.place.value })) f.target.value = "";
 };
 
+// ---------- capsules / капсулы ----------
+const webApps = ["web.telegram.org", "web.whatsapp.com", "www.google.com/maps", "discord.com/app", "www.instagram.com", "vk.com"];
+const capsuleForm = $("addCapsule");
+const hints = list => $("apps-list").replaceChildren(...list.map(v => new Option(v)));
+hints(webApps);
+capsuleForm.kind.onchange = async () => {
+  const android = capsuleForm.kind.value === "android";
+  $("targetText").textContent = android ? tr("Running emulator", "Запущенный эмулятор") : tr("App address", "Адрес приложения");
+  capsuleForm.target.placeholder = android ? "emulator-5554" : "web.telegram.org";
+  capsuleForm.target.value = "";
+  $("proxyBox").hidden = android;
+  hints(android ? [] : webApps);
+  if (!android) return;
+  const found = await api("/api/emulators").catch(fail);
+  if (!found || capsuleForm.kind.value !== "android") return;
+  hints(found.list);
+  if (found.list.length === 1) capsuleForm.target.value = found.list[0];
+  if (found.error) fail(new Error(found.error));
+};
+capsuleForm.onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target;
+  const ok = await act("/api/capsules", {
+    name: f.name.value, kind: f.kind.value, target: f.target.value, place: f.place.value, proxy: f.proxy.value,
+  });
+  if (ok) for (const n of ["name", "target", "proxy"]) f[n].value = "";
+};
+let shownCapsules = "";
+function showCapsules() {
+  const key = JSON.stringify([state.capsules, Object.entries(state.places).map(([id, p]) => [id, p.name])]);
+  if (key === shownCapsules) return;
+  shownCapsules = key;
+  choices(capsuleForm.place, capsuleForm.place.value, false);
+  $("capsuleList").replaceChildren(...state.capsules.map(c => {
+    const place = document.createElement("select"), info = document.createElement("small"), id = c.id;
+    choices(place, c.place, false);
+    place.setAttribute("aria-label", tr(`Place for ${c.name}`, `Место для ${c.name}`));
+    place.onchange = () => act("/api/capsules/place", { id, place: place.value });
+    info.textContent = [c.target, c.proxy, c.status].filter(Boolean).join(" · ");
+    return item(c.name, info, place,
+      c.running ? button(tr("Stop", "Остановить"), tr(`Stop ${c.name}`, `Остановить ${c.name}`), () => act("/api/capsules/stop", { id }))
+        : button(tr("Start", "Запустить"), tr(`Start ${c.name}`, `Запустить ${c.name}`), () => act("/api/capsules/start", { id })),
+      button(tr("Delete", "Удалить"), tr(`Delete ${c.name}`, `Удалить ${c.name}`), () => {
+        const question = tr(`Delete the capsule "${c.name}" with its sign-ins and data?`, `Удалить капсулу «${c.name}» вместе с её входами и данными?`);
+        if (confirm(question)) act("/api/capsules/remove", { id });
+      }));
+  }));
+}
+
 // ---------- recent / недавние ----------
 const load = () => { try { return JSON.parse(localStorage.recent ?? "[]"); } catch { return []; } };
 function remember(req) {
@@ -224,6 +273,7 @@ function show(full) {
   $("now").hidden = !on;
   $("sites").hidden = !on || !ext;
   showPlaces();
+  showCapsules();
   if (!on) {
     rev = null;
     street.setLatLngs([]);

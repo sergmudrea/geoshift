@@ -23,6 +23,8 @@ pub struct Options {
     /// Do not grant permission in advance: the site asks the user.
     /// Не выдавать разрешение заранее: сайт сам спросит пользователя.
     pub prompt: bool,
+    /// Open this address as an app window without tabs. / Открыть адрес окном приложения, без вкладок.
+    pub app: Option<String>,
 }
 
 pub struct Browser {
@@ -116,7 +118,7 @@ pub fn installed() -> Vec<Installed> {
     list
 }
 
-fn write_preferences(dir: &Path, p: &Profile, proxy: bool) -> Result<()> {
+fn write_preferences(dir: &Path, p: &Profile, proxy: bool, app: bool) -> Result<()> {
     let file = dir.join("Default").join("Preferences");
     fs::create_dir_all(file.parent().unwrap())?;
     let mut prefs: Value = fs::read_to_string(&file)
@@ -131,6 +133,11 @@ fn write_preferences(dir: &Path, p: &Profile, proxy: bool) -> Result<()> {
     // С прокси WebRTC иначе показал бы настоящий адрес, и регион прогона был бы смешанным.
     prefs["webrtc"]["ip_handling_policy"] =
         json!(if proxy { "disable_non_proxied_udp" } else { "default" });
+    if app {
+        // Access is granted only while this program is connected. Without it the window gets no location at all.
+        // Доступ есть, только пока подключена эта программа. Без неё окно не получит никакого места.
+        prefs["profile"]["default_content_setting_values"]["geolocation"] = json!(2);
+    }
     fs::write(file, prefs.to_string())?;
     Ok(())
 }
@@ -146,7 +153,7 @@ impl Browser {
             bail!("{}", t!("Chrome does not accept a login and password in the proxy address: use a proxy without authentication or with access by IP", "Chrome не принимает логин и пароль в адресе прокси: нужен прокси без авторизации или с доступом по IP"));
         }
         fs::create_dir_all(&opt.data_dir)?;
-        write_preferences(&opt.data_dir, profile, opt.proxy.is_some())?;
+        write_preferences(&opt.data_dir, profile, opt.proxy.is_some(), opt.app.is_some())?;
 
         let port = TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
         let mut cmd = Command::new(&exe);
@@ -168,7 +175,7 @@ impl Browser {
             cmd.arg("--no-sandbox"); // CI containers only / только для контейнеров CI
         }
         let mut child = cmd
-            .arg("about:blank")
+            .arg(opt.app.as_ref().map_or("about:blank".into(), |u| format!("--app={u}")))
             .spawn()
             .with_context(|| t!("could not start {}", "не удалось запустить {}", exe.display()))?;
         let ws = match connect(port, &mut child) {
@@ -308,10 +315,12 @@ impl Browser {
     }
 
     fn apply_position(&mut self, s: &str) -> Result<()> {
-        let Some(f) = self.last else { return Ok(()) };
         if !matches!(self.sessions.get(s).map(|s| s.kind.as_str()), Some("page" | "iframe")) {
             return Ok(());
         }
+        let Some(f) = self.last else {
+            return self.send("Emulation.setGeolocationOverride", json!({}), Some(s)).map(drop);
+        };
         let mut p = json!({
             "latitude": f.point.lat, "longitude": f.point.lon, "accuracy": f.accuracy.max(1.0),
         });
@@ -329,6 +338,29 @@ impl Browser {
             self.apply_position(&s)?;
         }
         Ok(())
+    }
+
+    /// Sites get "position unavailable", never the real place. / Сайты получат «место недоступно», а не настоящее.
+    pub fn clear_position(&mut self) -> Result<()> {
+        self.last = None;
+        let ids: Vec<_> = self.sessions.iter().filter(|(_, s)| s.kind != "worker").map(|(id, _)| id.clone()).collect();
+        for s in ids {
+            self.send("Emulation.setGeolocationOverride", json!({}), Some(&s))?;
+        }
+        Ok(())
+    }
+
+    pub fn set_profile(&mut self, profile: Profile) -> Result<()> {
+        self.profile = profile;
+        for s in self.sessions.keys().cloned().collect::<Vec<_>>() {
+            self.apply_region(&s)?;
+        }
+        Ok(())
+    }
+
+    pub fn reload(&mut self) -> Result<()> {
+        let s = self.page().context(s!("no open tab", "нет открытой вкладки"))?;
+        self.call("Page.reload", json!({}), Some(&s)).map(drop)
     }
 
     pub fn page(&self) -> Option<String> {
@@ -436,7 +468,7 @@ mod tests {
         let place = Place { lang: Some("de-DE,de".into()), ..Default::default() };
         let r = Resolved { point: at(52.5).point, line: vec![], offset_m: 0.0, country_code: "DE".into(), label: String::new() };
         let dir = std::env::temp_dir().join(format!("geoshift-test-{}", std::process::id()));
-        let opt = Options { exe: None, data_dir: dir.clone(), proxy: None, headless: true, prompt: false };
+        let opt = Options { exe: None, data_dir: dir.clone(), proxy: None, headless: true, prompt: false, app: None };
         let mut b = Browser::launch(&opt, &Profile::new(&place, &r), at(52.5)).unwrap();
 
         let l = TcpListener::bind("127.0.0.1:0").unwrap();

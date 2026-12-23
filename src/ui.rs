@@ -2,7 +2,7 @@
 //! Панель управления: локальный веб-сервер и состояние, которое читает расширение браузера.
 
 use crate::{
-    browser, check, data_dir,
+    browser, capsule, check, data_dir,
     geo::{Geocoder, Place, Point},
     lang, mozilla, nmea,
     profile::Profile,
@@ -75,6 +75,12 @@ struct Save {
 struct Mozilla {
     on: Option<bool>,
     place: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Move {
+    id: String,
+    place: String,
 }
 
 #[derive(Deserialize)]
@@ -172,6 +178,12 @@ struct Config {
     feeds: Vec<FeedConfig>,
     lang: Option<String>,
     firefox: Option<String>,
+    capsules: Vec<capsule::Config>,
+}
+
+struct Capsule {
+    config: capsule::Config,
+    handle: capsule::Handle,
 }
 
 #[derive(Default)]
@@ -184,6 +196,7 @@ struct Inner {
     lang: Option<String>,
     /// Place for Firefox, None means the current one. / Место для Firefox, None — текущее.
     firefox: Option<String>,
+    capsules: Vec<Capsule>,
 }
 
 impl Inner {
@@ -201,6 +214,7 @@ impl Inner {
             feeds: self.feeds.iter().map(|f| f.config.clone()).collect(),
             lang: self.lang.clone(),
             firefox: self.firefox.clone(),
+            capsules: self.capsules.iter().map(|c| c.config.clone()).collect(),
         };
         fs::create_dir_all(data_dir())?;
         fs::write(data_dir().join("config.json"), serde_json::to_string_pretty(&c)?).context(s!("could not save settings", "не сохранились настройки"))
@@ -225,6 +239,7 @@ impl App {
             i.saved = c.places.clone();
             i.lang = c.lang;
             i.firefox = c.firefox;
+            i.capsules = c.capsules.into_iter().map(|config| Capsule { config, handle: Default::default() }).collect();
         }
         for f in c.feeds {
             if let Err(e) = app.add_feed(f) {
@@ -264,7 +279,17 @@ impl App {
             .iter()
             .map(|f| json!({"place": f.config.place, "target": f.config.target, "status": *f.status.lock().unwrap()}))
             .collect();
-        json!({"app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
+        let capsules: Vec<_> = i
+            .capsules
+            .iter()
+            .map(|c| {
+                let mut v = json!(c.config);
+                v["running"] = json!(c.handle.running.load(Ordering::Relaxed));
+                v["status"] = json!(*c.handle.status.lock().unwrap());
+                v
+            })
+            .collect();
+        json!({"capsules": capsules, "app": "geoshift", "lang": lang::code(), "firefox": i.firefox, "on": i.on, "main": main, "places": places, "feeds": feeds})
     }
 
     fn start(&self, s: Start) -> Result<()> {
@@ -327,6 +352,75 @@ impl App {
         thread::spawn(move || feed(&app, &place, out, &s, &st));
         i.feeds.push(Feed { config, stop, status });
         i.store()
+    }
+
+    fn save_capsule(&self, mut c: capsule::Config) -> Result<()> {
+        c.check()?;
+        let mut i = self.inner.lock().unwrap();
+        if c.place != "main" && !i.saved.iter().any(|p| p.id == c.place) {
+            bail!("{}", s!("no such place", "такого места нет"));
+        }
+        if i.capsules.iter().any(|o| o.config.name == c.name) {
+            bail!("{}", s!("a capsule with this name already exists", "капсула с таким названием уже есть"));
+        }
+        c.id = format!("c{}", OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000);
+        i.capsules.push(Capsule { config: c, handle: Default::default() });
+        i.store()
+    }
+
+    /// Changes the place, also in a running capsule. / Меняет место, в том числе у работающей капсулы.
+    fn move_capsule(&self, m: Move) -> Result<()> {
+        let mut i = self.inner.lock().unwrap();
+        if m.place != "main" && !i.saved.iter().any(|p| p.id == m.place) {
+            bail!("{}", s!("no such place", "такого места нет"));
+        }
+        i.capsules.iter_mut().filter(|c| c.config.id == m.id).for_each(|c| c.config.place = m.place.clone());
+        i.store()
+    }
+
+    fn capsule(&self, id: &str) -> Result<(capsule::Config, capsule::Handle)> {
+        let i = self.inner.lock().unwrap();
+        let c = i.capsules.iter().find(|c| c.config.id == id);
+        c.map(|c| (c.config.clone(), c.handle.clone())).context(s!("no such capsule", "такой капсулы нет"))
+    }
+
+    fn start_capsule(self: &Arc<Self>, id: &str) -> Result<()> {
+        let (config, handle) = self.capsule(id)?;
+        let (app, key) = (self.clone(), id.to_string());
+        let source = move || {
+            let mut i = app.inner.lock().unwrap();
+            let place = i.capsules.iter().find(|c| c.config.id == key)?.config.place.clone();
+            let live = i.place(&place)?;
+            Some((live.rev, live.profile.clone(), live.fix()))
+        };
+        if source().is_none() {
+            bail!("{}", s!("this place is off: apply a place or turn the override on", "это место выключено: примените место или включите подмену"));
+        }
+        capsule::start(config, data_dir().join("capsules").join(id), Box::new(source), handle)
+    }
+
+    /// Also deletes the capsule's own browser profile. / Удаляет и собственный профиль капсулы.
+    fn remove_capsule(&self, id: &str) -> Result<()> {
+        let (config, handle) = self.capsule(id)?;
+        handle.stop.store(true, Ordering::Relaxed);
+        if !handle.wait() {
+            bail!("{}", s!("the capsule did not close, close its window", "капсула не закрылась, закройте её окно"));
+        }
+        let dir = data_dir().join("capsules").join(&config.id);
+        if dir.exists() {
+            fs::remove_dir_all(&dir).with_context(|| t!("could not delete {}", "не удалить {}", dir.display()))?;
+        }
+        let mut i = self.inner.lock().unwrap();
+        i.capsules.retain(|c| c.config.id != id);
+        i.store()
+    }
+
+    fn close_capsules(&self) {
+        let all: Vec<_> = self.inner.lock().unwrap().capsules.iter().map(|c| c.handle.clone()).collect();
+        all.iter().for_each(|h| h.stop.store(true, Ordering::Relaxed));
+        all.iter().for_each(|h| {
+            h.wait();
+        });
     }
 
     fn remove_feed(&self, target: &str) -> Result<()> {
@@ -463,6 +557,13 @@ fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value
         }
         "/api/places" => done(read(req).and_then(|s| app.save_place(s))),
         "/api/places/remove" => done(read(req).and_then(|i: Id| app.remove_place(&i.id))),
+        "/api/capsules" => done(read(req).and_then(|c| app.save_capsule(c))),
+        "/api/capsules/place" => done(read(req).and_then(|m| app.move_capsule(m))),
+        "/api/capsules/start" => done(read(req).and_then(|i: Id| app.start_capsule(&i.id))),
+        "/api/capsules/stop" => done(read(req).and_then(|i: Id| {
+            app.capsule(&i.id).map(|(_, h)| h.stop.store(true, Ordering::Relaxed))
+        })),
+        "/api/capsules/remove" => done(read(req).and_then(|i: Id| app.remove_capsule(&i.id))),
         "/api/feeds" => done(read(req).and_then(|f| app.add_feed(f))),
         "/api/feeds/remove" => done(read(req).and_then(|i: Id| app.remove_feed(&i.id))),
         "/api/access" => access(read(req).and_then(|a: Access| match a.target.as_str() {
@@ -537,6 +638,13 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
         "/check/sw.js" => (JS, check::SW.into()),
         "/check/lang" => ("text/plain", header(req, "Accept-Language").into()),
         "/api/state" => (JSON, app.state().to_string().into()),
+        "/api/emulators" => {
+            let v = match capsule::emulators() {
+                Ok(list) => json!({"list": list}),
+                Err(e) => json!({"list": [], "error": format!("{e:#}")}),
+            };
+            (JSON, v.to_string().into())
+        }
         "/api/firefox" => (JSON, mozilla::state().to_string().into()),
         "/firefox/geo" => return firefox_answer(app),
         "/api/access" => (JSON, access::read().to_string().into()),
@@ -605,6 +713,7 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
             thread::spawn(move || handle(&app, &ext, req));
         }
     }
+    app.close_capsules();
     Ok(())
 }
 

@@ -1,7 +1,6 @@
 // The page is written in English; Russian text is substituted before the panel starts.
 // Страница написана по-английски; русский текст подставляется до запуска панели.
 const RU = {
-  "These programs see the real place. Windows cannot give each its own, so access is only allowed or blocked here.": "Эти программы видят настоящее место. Windows не умеет давать каждой своё, поэтому здесь доступ только разрешается или запрещается.",
   "While the override is off, sites with an assigned place are blocked: they never get real coordinates.": "Когда подмена выключена, сайтам с назначенным местом доступ закрыт: настоящие координаты они не получат.",
   "Each program gets its own port and place. In the program, choose a GPS receiver (NMEA) on that port.": "Каждой программе свой порт и своё место. В самой программе выберите GPS-приёмник (NMEA) на этом порту.",
   "A saved place can be assigned to a site or program below.": "Сохранённое место можно назначить отдельному сайту или программе ниже.",
@@ -73,7 +72,18 @@ const RU = {
   "Press \"Load unpacked\" and choose the folder": "Нажмите «Загрузить распакованное расширение» и укажите папку",
   "Show the folder": "Показать папку",
   "Override location in these browsers": "Подменять место в этих браузерах",
-  "Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.": "После переключения перезапустите браузер. Место одно на все сайты, меняются только координаты: пояс и язык остаются настоящими."
+  "Restart the browser after switching. One place for all sites, and only the coordinates change: time zone and language stay real.": "После переключения перезапустите браузер. Место одно на все сайты, меняются только координаты: пояс и язык остаются настоящими.",
+  "These programs see the real place. For a separate place, create a capsule with the web or Android version of the app.": "Эти программы видят настоящее место. Чтобы задать отдельное, создайте капсулу с веб- или Android-версией приложения.",
+  "A separate place for each app": "Своё место каждому приложению",
+  "A capsule runs one app in isolation: its own window, sign-in, place, time zone and, if you like, proxy. All capsules can run at once.": "Капсула запускает одно приложение отдельно от остальных: своё окно, вход в аккаунт, место, пояс и при желании прокси. Все капсулы могут работать одновременно.",
+  "App name": "Название",
+  "Telegram, Berlin": "Телеграм, Берлин",
+  "Type": "Вид",
+  "Web app": "Веб-приложение",
+  "Android emulator": "Android-эмулятор",
+  "App address": "Адрес приложения",
+  "Proxy": "Прокси",
+  "Create capsule": "Создать капсулу"
 };
 const isRu = document.documentElement.lang === "ru";
 const tr = (en, ru) => isRu ? ru : en;

@@ -66,4 +66,12 @@ jobs:
           Start-Sleep 3
           Post '/api/firefox' @{ on = $false } | Out-Null
           if ((Get-Content "$prof\user.js", "$prof\prefs.js") -match 'firefox/geo') { throw 'Firefox settings were left behind' }
+          $c = (Post '/api/capsules' @{ name = 'test'; kind = 'web'; target = "$u/check/"; place = 'main' }).capsules[0]
+          Post '/api/capsules/start' @{ id = $c.id } | Out-Null
+          Start-Sleep 10
+          $c = (Invoke-RestMethod "$u/api/state").capsules[0]
+          "capsule: $($c.running) $($c.status)"
+          if (!$c.running -or $c.status -notin 'running', 'работает') { throw 'capsule did not start' }
+          if ((Post '/api/capsules/remove' @{ id = $c.id }).capsules.Count) { throw 'capsule was not removed' }
+          Invoke-RestMethod "$u/api/emulators" | ConvertTo-Json
           Stop-Process $p

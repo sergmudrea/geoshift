@@ -29,15 +29,25 @@ For Firefox the panel writes two settings to `user.js`, pointing its location se
 | A site (Chromium) | current place, any saved place, or blocked |
 | Other sites | browser settings, or blocked |
 | A program with GPS support | its own place through its own COM or TCP port (NMEA) |
+| An app with a web or Android version | its own place in a capsule |
 | A Windows app | allow or block access to the real location |
 | The whole computer | location on or off (Windows asks for administrator confirmation) |
 
 The switch at the top right turns everything off. Sites with an assigned place are then blocked and never get real coordinates.
 
+## Capsules: a separate place for each app
+
+A capsule runs one app in isolation, and any number of capsules can run at once.
+
+- **Web app.** Its own window without tabs, with a separate profile, sign-in, place, time zone, language and optional proxy. The site loses access to location as soon as Geoshift closes, so it never gets the real one. Needs a Chromium-based browser.
+- **Android app.** Each running Android Studio emulator gets its own place through the emulator's `geo fix` command. Install the app in the emulator. Time zone and language are set in the emulator itself.
+
+The place can be changed while a capsule runs. A new language applies after the capsule is restarted.
+
 ## Limits
 
 - **The IP address does not change.** A site still sees your real country by it. For a run with another IP, use a separate profile: `geoshift browser ... --proxy socks5://host:port`.
-- **An ordinary Windows app cannot get its own place.** Windows gives all apps the same one, so access is only allowed or blocked.
+- **A program installed in Windows** sees the real place, and access is only allowed or blocked. For a separate place, run its web or Android version in a capsule.
 - **Classic programs** are allowed or blocked all together.
 - **The first request** to a site opened from a link or the address bar may carry your usual language. The panel's **Open** button avoids this.
 - Device fingerprint, account history and IP reputation are not masked.
@@ -99,15 +109,25 @@ Address search uses the public Nominatim server, at most one request per second;
 | Отдельному сайту | текущее место, любое сохранённое или запрет |
 | Остальным сайтам | как настроено в браузере или запрет |
 | Отдельной программе с поддержкой GPS | своё место через свой COM- или TCP-порт (NMEA) |
+| Приложению с веб- или Android-версией | своё место в капсуле |
 | Приложению Windows | разрешить или запретить доступ к настоящему месту |
 | Всему компьютеру | включить или выключить геолокацию (подтверждение администратора) |
 
 Переключатель справа вверху выключает всю подмену сразу. Сайты с назначенным местом при этом теряют доступ к геолокации и не получают настоящих координат.
 
+### Капсулы: своё место каждому приложению
+
+Капсула запускает одно приложение отдельно от остальных, одновременно может работать сколько угодно капсул.
+
+- **Веб-приложение.** Своё окно без вкладок с отдельным профилем, входом в аккаунт, местом, поясом, языком и при желании прокси. Как только Geoshift закрыт, сайт теряет доступ к геолокации и настоящего места не получает. Нужен браузер на Chromium.
+- **Android-приложение.** Каждый запущенный эмулятор Android Studio получает своё место штатной командой `geo fix`. Приложение ставится в эмулятор. Пояс и язык задаются в самом эмуляторе.
+
+Место можно менять на ходу. Новый язык применится после перезапуска капсулы.
+
 ### Ограничения
 
 - **IP-адрес не меняется.** По нему сайт видит настоящую страну. Для прогона с другим IP есть отдельный профиль: `geoshift browser ... --proxy socks5://host:port`.
-- **Своё место обычному приложению Windows назначить нельзя.** Система даёт всем одно, поэтому приложению можно только разрешить или запретить доступ.
+- **Программа, установленная в Windows,** видит настоящее место, доступ ей можно только разрешить или запретить. Чтобы дать отдельное место, запустите её веб- или Android-версию в капсуле.
 - **Классические программы** Windows разрешает или запрещает все сразу. Некоторые определяют место в обход этой настройки, например по IP.
 - **Первый запрос к сайту,** открытому по ссылке или из адресной строки, может уйти с вашим обычным языком. Геолокация и пояс к загрузке страницы уже подменены, язык исправится после обновления. Кнопка «Открыть» в панели лишена этой проблемы.
 - Отпечаток устройства, история аккаунта и репутация IP не маскируются, антифрод на них опирается.
