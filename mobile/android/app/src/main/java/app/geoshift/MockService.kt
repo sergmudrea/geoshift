@@ -1,5 +1,6 @@
 package app.geoshift
 
+import android.annotation.SuppressLint
 import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -60,6 +61,7 @@ class MockService : Service() {
         stopSelf()
     }
 
+    @SuppressLint("WrongConstant") // the old and new constants are equal / старые и новые константы равны
     private fun addProviders() {
         val names = mutableListOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
         if (Build.VERSION.SDK_INT >= 31) names += LocationManager.FUSED_PROVIDER

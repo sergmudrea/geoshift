@@ -61,8 +61,8 @@ jobs:
       - run: cargo build --locked
       - name: GeoClue reports the place
         run: |
-          sudo sed -i '/^\[geoclue-where-am-i\]/,/^$/s/^system=.*/system=true/' /etc/geoclue/geoclue.conf
-          grep -A4 'where-am-i\]\|static-source\]' /etc/geoclue/geoclue.conf
+          printf '[geoclue-where-am-i]\nallowed=true\nsystem=true\nusers=\n' | sudo tee /etc/geoclue/conf.d/90-test.conf
+          sudo systemctl reload dbus
           sudo target/debug/geoshift system --lat 52.5 --lon 13.4 --lang de --accuracy 5 &
           sleep 3; cat /etc/geolocation
           sudo systemctl restart geoclue || { sudo journalctl -u geoclue --no-pager | tail; exit 1; }
