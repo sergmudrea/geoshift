@@ -78,7 +78,7 @@ The place can be changed while a capsule runs. A new language applies after the 
 
 Works like a VPN with split tunnelling, so ordinary installed programs need no changes. Windows, macOS and Linux.
 
-1. Download [sing-box](https://github.com/SagerNet/sing-box/releases/latest) 1.13 or later and put it next to Geoshift, or install it from your package manager.
+1. Download [sing-box](https://github.com/SagerNet/sing-box/releases/latest) 1.14 or later and put it next to Geoshift, or install it from your package manager.
 2. In the panel, enter the program file name (`Telegram.exe`) or full path and paste a proxy address (`socks5://`, `http://`, `https://`) or the text of a WireGuard file. You need your own server or a VPN subscription.
 3. Press **Start routing** and confirm administrator rights.
 
@@ -206,7 +206,7 @@ Address search uses the public Nominatim server, at most one request per second;
 
 Работает как VPN с разделением трафика, менять сами программы не нужно. Windows, macOS и Linux.
 
-1. Скачайте [sing-box](https://github.com/SagerNet/sing-box/releases/latest) 1.13 или новее и положите рядом с Geoshift либо поставьте из репозитория системы.
+1. Скачайте [sing-box](https://github.com/SagerNet/sing-box/releases/latest) 1.14 или новее и положите рядом с Geoshift либо поставьте из репозитория системы.
 2. В панели укажите имя файла программы (`Telegram.exe`) или полный путь и вставьте адрес прокси (`socks5://`, `http://`, `https://`) или текст файла WireGuard. Нужен свой сервер или подписка на VPN.
 3. Нажмите «Включить» и подтвердите права администратора.
 

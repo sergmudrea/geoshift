@@ -278,7 +278,7 @@ Geoshift is a testing tool and does not promise invisibility.
 | "Manifest file is missing" | choose the `extension` folder itself, not the archive or the folder above it |
 | The extension stopped after an update | press ⟳ on its card and load the folder from the new archive |
 | "sing-box is not installed" | put `sing-box.exe` next to `geoshift.exe`, reload the panel |
-| "sing-box 1.13 or later is needed" | download the current version |
+| "sing-box 1.14 or later is needed" | download the current version |
 | A program has no connection while routing is on | its proxy is down or the password is wrong. This is deliberate: the real address is not used |
 | A program still has the real IP | look at its exact file name in Task Manager; restart routing after changing the list |
 | Windows still gives the real location | check that the override is **On** and that location is allowed in **Windows programs** |

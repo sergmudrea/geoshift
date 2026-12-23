@@ -12,10 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: latest }
-          - { os: ubuntu-24.04, file: linux-amd64.tar.gz, engine: "1.13" }
-          - { os: windows-latest, file: windows-amd64.zip, engine: latest }
-          - { os: macos-15, file: darwin-arm64.tar.gz, engine: latest }
+          - { os: ubuntu-24.04, file: linux-amd64.tar.gz }
+          - { os: windows-latest, file: windows-amd64.zip }
+          - { os: macos-15, file: darwin-arm64.tar.gz }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     defaults:
@@ -32,11 +31,7 @@ jobs:
         run: |
           mkdir kit engine && cd engine
           gh() { for n in 1 2 3; do command gh "$@" > /tmp/gh && { cat /tmp/gh; return; }; sleep 10; done; return 1; }   # the network sometimes breaks / сеть иногда рвётся
-          at=latest
-          if [ "${{ matrix.engine }}" != latest ]; then
-            at=tags/$(gh api --paginate repos/SagerNet/sing-box/releases --jq '.[] | select(.prerelease | not) | .tag_name | select(startswith("v${{ matrix.engine }}."))' | sort -V | tail -1)
-          fi
-          gh api "repos/SagerNet/sing-box/releases/$at" --jq '.assets[] | select(.name | test("^sing-box-[0-9.]+-${{ matrix.file }}$")) | "\(.browser_download_url) \(.digest)"' > found
+          gh api "repos/SagerNet/sing-box/releases/latest" --jq '.assets[] | select(.name | test("^sing-box-[0-9.]+-${{ matrix.file }}$")) | "\(.browser_download_url) \(.digest)"' > found
           read -r url digest < found
           echo "$url $digest"
           curl -fsSL -o archive "$url"
@@ -48,11 +43,12 @@ jobs:
           rustc -O -o ../kit/probe${{ runner.os == 'Windows' && '.exe' || '' }} ../tests/routing/probe.rs
           ls ../kit
       - name: Programs with different addresses
-        timeout-minutes: 8
+        timeout-minutes: 15
         run: |
           before() { [ "$RUNNER_OS" != Linux ] || { ip rule; ip -6 rule; } > "$1"; }
           before a
-          if [ "$RUNNER_OS" = Windows ]; then python -u tests/routing/run.py kit; else sudo python3 -u tests/routing/run.py kit; fi
+          if [ "$RUNNER_OS" = Windows ]; then python -u tests/routing/run.py kit; elif [ "$RUNNER_OS" = Linux ]; then for n in 1 2 3; do sudo python3 -u tests/routing/run.py kit; done   # 1.13 failed only sometimes / 1.13 срывалась не всегда
+          else sudo python3 -u tests/routing/run.py kit; fi
           before b
           [ "$RUNNER_OS" != Linux ] || diff a b   # no rules are left behind / правил не осталось
       - name: WireGuard server
