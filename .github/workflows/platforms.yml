@@ -66,7 +66,11 @@ jobs:
           sudo target/debug/geoshift system --lat 52.5 --lon 13.4 --lang de --accuracy 5 &
           sleep 3; cat /etc/geolocation
           sudo systemctl restart geoclue || { sudo journalctl -u geoclue --no-pager | tail; exit 1; }
-          timeout 25 /usr/libexec/geoclue-2.0/demos/where-am-i -t 15 -a 8 | tee /tmp/where || true
+          sudo mkdir -p /run/systemd/system/geoclue.service.d
+          printf '[Service]\nEnvironment=G_MESSAGES_DEBUG=all\n' | sudo tee /run/systemd/system/geoclue.service.d/debug.conf
+          sudo systemctl daemon-reload && sudo systemctl restart geoclue
+          timeout 25 stdbuf -oL /usr/libexec/geoclue-2.0/demos/where-am-i -t 15 -a 8 2>&1 | tee /tmp/where || true
+          sudo journalctl -u geoclue --no-pager -o cat | tail -40
           sudo pkill -INT -x geoshift; sleep 2
           grep -q '52[.,][45]' /tmp/where
           test ! -e /etc/geolocation
