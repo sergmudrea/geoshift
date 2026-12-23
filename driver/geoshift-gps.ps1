@@ -1,4 +1,4 @@
-<#
+﻿<#
 Installs or removes the Geoshift virtual GPS driver. Needs administrator rights.
 The driver runs in user mode. Windows asks for a trusted signature, so the script makes a certificate
 that exists only on this computer, signs the driver with it and then deletes the private key:

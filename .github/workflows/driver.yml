@@ -25,7 +25,7 @@ jobs:
           msbuild GeoshiftGps.vcxproj /p:Configuration=Release /p:Platform=x64 /m /v:m; if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem bin -Recurse -File | Select-Object FullName, Length
           New-Item -ItemType Directory ..\gps | Out-Null
-          foreach ($n in 'GeoshiftGps.dll', 'GeoshiftGps.inf', 'GeoshiftGps.cat') { Copy-Item (Get-ChildItem bin -Recurse -Filter $n | Select-Object -First 1).FullName ..\gps }
+          foreach ($n in 'GeoshiftGps.dll', 'GeoshiftGps.inf', 'GeoshiftGps.cat') { Copy-Item "bin\x64\Release\GeoshiftGps\$n" ..\gps }
       - name: Install and read the location from Windows
         shell: powershell
         run: |
