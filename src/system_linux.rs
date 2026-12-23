@@ -4,9 +4,11 @@
 use crate::track::Fix;
 use anyhow::{bail, Context, Result};
 use std::{
+    cell::Cell,
     fs,
     path::{Path, PathBuf},
     process::Command,
+    time::{Duration, Instant},
 };
 
 const HEAD: &str = "# geoshift";
@@ -14,6 +16,7 @@ const HEAD: &str = "# geoshift";
 pub struct Override {
     file: PathBuf,
     saved: Option<String>,
+    written: Cell<Option<Instant>>,
 }
 
 impl Override {
@@ -24,10 +27,16 @@ impl Override {
     fn at(file: PathBuf) -> Result<Self> {
         // A file left by an earlier crash is ours, not the user's. / Файл после сбоя — наш, а не пользователя.
         let saved = fs::read_to_string(&file).ok().filter(|t| !t.starts_with(HEAD));
-        Ok(Override { file, saved })
+        Ok(Override { file, saved, written: Cell::new(None) })
     }
 
     pub fn set(&self, f: &Fix) -> Result<()> {
+        // GeoClue waits until the file stops changing, so frequent writes would never be read.
+        // GeoClue ждёт, пока файл перестанет меняться: частые записи он бы так и не прочитал.
+        if self.written.get().is_some_and(|t| t.elapsed() < Duration::from_secs(15)) {
+            return Ok(());
+        }
+        self.written.set(Some(Instant::now()));
         // Latitude, longitude, altitude, accuracy. / Широта, долгота, высота, точность.
         let text = format!("{HEAD}\n{:.7}\n{:.7}\n0\n{:.1}\n", f.point.lat, f.point.lon, f.accuracy.max(1.0));
         fs::write(&self.file, text).with_context(|| {
