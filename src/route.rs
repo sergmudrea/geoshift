@@ -242,6 +242,21 @@ pub fn stop(dir: &Path) {
     let _ = fs::remove_file(dir.join(CONFIG));
 }
 
+/// Lets sing-box remove its network rules before it exits. / Даёт sing-box убрать свои сетевые правила перед выходом.
+fn end(child: &mut std::process::Child) {
+    if cfg!(unix) && child.try_wait().is_ok_and(|s| s.is_none()) {
+        let _ = Command::new("kill").arg(child.id().to_string()).status();
+        for _ in 0..50 {
+            if child.try_wait().is_ok_and(|s| s.is_some()) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Runs with administrator rights: only starts and stops sing-box. / Работает с правами администратора: только запускает и останавливает sing-box.
 pub fn helper(engine: &Path, dir: &Path, alive: impl Fn() -> bool) -> Result<()> {
     let (config, status, log) = (dir.join(CONFIG), dir.join(STATUS), dir.join("log"));
@@ -261,8 +276,7 @@ pub fn helper(engine: &Path, dir: &Path, alive: impl Fn() -> bool) -> Result<()>
         missed = if alive() { 0 } else { missed + 1 };
         fs::write(&status, "running")?;
     }
-    let _ = child.kill();
-    let _ = child.wait();
+    end(&mut child);
     let _ = fs::remove_file(&config);
     let _ = fs::remove_file(&log);
     Ok(fs::write(&status, result)?)
@@ -336,7 +350,7 @@ mod tests {
         };
         write_private(&dir.join(CONFIG), "{}").unwrap();
         assert_eq!(fs::metadata(dir.join(CONFIG)).unwrap().permissions().mode() & 0o777, 0o600);
-        script("exec sleep 60");
+        script("trap 'echo > cleaned; exit 0' TERM\ncd \"$5\"\nwhile :; do sleep 0.1; done");
         let (e, d) = (engine.clone(), dir.clone());
         let work = thread::spawn(move || helper(&e, &d, || true));
         thread::sleep(Duration::from_millis(2500));
@@ -344,6 +358,7 @@ mod tests {
         stop(&dir);
         work.join().unwrap().unwrap();
         assert_eq!(status(&dir), "");
+        assert!(dir.join("cleaned").exists());
 
         write_private(&dir.join(CONFIG), "{}").unwrap();
         script("echo 'bad config' >&2; exit 1");
