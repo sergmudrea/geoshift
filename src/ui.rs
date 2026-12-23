@@ -7,6 +7,7 @@ use crate::{
     lang, mozilla, nmea, route,
     profile::Profile,
     track::{Fix, Rng, Track},
+    web::{self, Request},
     STOP,
 };
 use anyhow::{anyhow, bail, Context, Result};
@@ -27,7 +28,6 @@ use std::{
     time::{Duration, Instant},
 };
 use time::OffsetDateTime;
-use tiny_http::{Header, Method, Request, Response, Server};
 
 /// The port is also in the extension's manifest.json, so it is fixed.
 /// Порт записан и в manifest.json расширения, поэтому он постоянный.
@@ -625,10 +625,6 @@ fn open(target: &str) {
     }
 }
 
-fn header<'a>(r: &'a Request, name: &'static str) -> &'a str {
-    r.headers().iter().find(|h| h.field.equiv(name)).map_or("", |h| h.value.as_str())
-}
-
 /// Other sites must not control the panel: check Host (DNS rebinding) and Origin (CSRF).
 /// Чужой сайт не должен управлять панелью: проверяем Host (DNS rebinding) и Origin (CSRF).
 fn allowed(post: bool, path: &str, host: &str, origin: &str) -> bool {
@@ -640,12 +636,12 @@ fn allowed(post: bool, path: &str, host: &str, origin: &str) -> bool {
     !post || origin == format!("http://{own}")
 }
 
-fn read<T: DeserializeOwned>(req: &mut Request) -> Result<T> {
-    serde_json::from_reader(req.as_reader()).map_err(|e| anyhow!("{}", t!("bad request: {e}", "неверный запрос: {e}")))
+fn read<T: DeserializeOwned>(req: &Request) -> Result<T> {
+    serde_json::from_slice(&req.body).map_err(|e| anyhow!("{}", t!("bad request: {e}", "неверный запрос: {e}")))
 }
 
 /// Panel commands. None means no such path. / Команды панели. None — такого пути нет.
-fn command(app: &Arc<App>, path: &str, req: &mut Request) -> Option<Result<Value>> {
+fn command(app: &Arc<App>, path: &str, req: &Request) -> Option<Result<Value>> {
     let done = |r: Result<()>| r.map(|_| app.state());
     let access = |r: Result<()>| r.map(|_| access::read());
     Some(match path {
@@ -762,7 +758,7 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
         "/icon.png" => ("image/png", include_bytes!("../extension/icon48.png").to_vec()),
         "/check/" => (HTML, format!("{}{}", check::PAGE, include_str!("../ui/check.html")).into()),
         "/check/sw.js" => (JS, check::SW.into()),
-        "/check/lang" => ("text/plain", header(req, "Accept-Language").into()),
+        "/check/lang" => ("text/plain", req.header("Accept-Language").into()),
         "/api/state" => (JSON, app.state().to_string().into()),
         "/api/programs" => (JSON, json!({"list": front::open()}).to_string().into()),
         "/api/devices/program" | "/api/devices/android" | "/api/devices/simulator" | "/api/devices/iphone" => {
@@ -786,27 +782,24 @@ fn page(app: &App, ext: &Path, path: &str, req: &Request) -> Option<(&'static st
     })
 }
 
-fn handle(app: &Arc<App>, ext: &Path, mut req: Request) {
-    let path = req.url().split('?').next().unwrap_or("/").to_string();
+fn handle(app: &Arc<App>, ext: &Path, stream: &TcpStream) {
+    let Some(req) = Request::read(stream) else { return };
+    let path = req.path.as_str();
     // Firefox itself asks by POST and without Origin; the request only reads.
     // Сам Firefox обращается через POST и без Origin; запрос только читает.
-    let post = *req.method() == Method::Post && path != "/firefox/geo";
-    let (code, mime, body) = if !allowed(post, &path, header(&req, "Host"), header(&req, "Origin")) {
+    let post = req.post && path != "/firefox/geo";
+    let (code, mime, body) = if !allowed(post, path, req.header("Host"), req.header("Origin")) {
         (403, "text/plain", vec![])
     } else if post {
-        match command(app, &path, &mut req) {
+        match command(app, path, &req) {
             Some(Ok(v)) => (200, "application/json", v.to_string().into()),
             Some(Err(e)) => (400, "application/json", json!({"error": format!("{e:#}")}).to_string().into()),
             None => (404, "text/plain", vec![]),
         }
     } else {
-        page(app, ext, &path, &req).map_or((404, "text/plain", vec![]), |(m, b)| (200, m, b))
+        page(app, ext, path, &req).map_or((404, "text/plain", vec![]), |(m, b)| (200, m, b))
     };
-    let mut res = Response::from_data(body).with_status_code(code);
-    for (k, v) in [("Content-Type", mime), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff")] {
-        res.add_header(Header::from_bytes(k, v).unwrap());
-    }
-    let _ = req.respond(res);
+    web::respond(stream, code, mime, &body);
 }
 
 pub fn already_running() -> bool {
@@ -818,8 +811,8 @@ pub fn already_running() -> bool {
 
 pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
     let url = format!("http://127.0.0.1:{PORT}/");
-    let server = match Server::http(("127.0.0.1", PORT)) {
-        Ok(s) => Arc::new(s),
+    let server = match TcpListener::bind(("127.0.0.1", PORT)) {
+        Ok(s) => s,
         Err(_) if already_running() => {
             println!("{}", t!("Geoshift is already running: {url}", "Geoshift уже запущен: {url}"));
             if open_page {
@@ -850,11 +843,22 @@ pub fn run(geocoder: &str, open_page: bool) -> Result<()> {
             thread::sleep(Duration::from_millis(200));
         }
     });
-    while !STOP.load(Ordering::Relaxed) {
-        if let Some(req) = server.recv_timeout(Duration::from_millis(300))? {
-            let (app, ext) = (app.clone(), ext.clone());
-            thread::spawn(move || handle(&app, &ext, req));
+    // accept() waits, so a separate thread takes connections and this one watches for the end.
+    // accept() ждёт, поэтому соединения принимает отдельный поток, а этот следит за завершением.
+    let a = app.clone();
+    thread::spawn(move || {
+        for stream in server.incoming() {
+            match stream {
+                Ok(s) => {
+                    let (app, ext) = (a.clone(), ext.clone());
+                    thread::spawn(move || handle(&app, &ext, &s));
+                }
+                Err(_) => thread::sleep(Duration::from_millis(50)),
+            }
         }
+    });
+    while !STOP.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(200));
     }
     app.close_capsules();
     route::stop(&route_dir());

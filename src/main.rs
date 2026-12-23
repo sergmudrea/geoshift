@@ -21,6 +21,7 @@ mod system;
 mod system;
 mod track;
 mod ui;
+mod web;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand};

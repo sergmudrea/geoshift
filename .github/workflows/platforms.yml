@@ -128,6 +128,8 @@ jobs:
           test ! -e /etc/geolocation
       - name: Two programs, two places
         run: sh tests/geoclue.sh target/debug/geoshift
+      - name: The panel always answers
+        run: python3 tests/panel.py target/debug/geoshift
 
   freebsd:
     needs: draft
